@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Trash2 } from 'lucide-react'
 import {
   createBranchCashReceiptsJournalEntry,
@@ -243,6 +244,7 @@ export default function BranchCashReceiptsJournal({
   canManageEntries = true,
   canDeleteEntries = false
 }) {
+  const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [entries, setEntries] = useState([])
   const [targets, setTargets] = useState([])
@@ -439,7 +441,11 @@ export default function BranchCashReceiptsJournal({
   }
 
   const handleDelete = async (entry) => {
-    if (!window.confirm(`Delete Cash Receipts Journal entry SI No. ${entry.si_no}? This cannot be undone.`)) {
+    if (!await confirm({
+      title: 'Delete this Cash Receipts Journal entry?',
+      message: `Delete Cash Receipts Journal entry SI No. ${entry.si_no}? This cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) {
       return
     }
     if (typeof api.deleteBranchCashReceiptsJournalEntry !== 'function') {

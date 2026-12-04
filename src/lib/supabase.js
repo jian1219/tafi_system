@@ -3158,6 +3158,148 @@ export async function listBranchInventory(sessionToken) {
   }
 }
 
+async function callBranchSalesInventoryRpc(rpcName, args, fallbackMessage) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc(rpcName, args)
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error(fallbackMessage)
+    }
+  }
+}
+
+export function listBranchSalesIngredients(sessionToken) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_list_sales_ingredients',
+    { p_session_token: sessionToken },
+    'Unable to load sales ingredients.'
+  )
+}
+
+export function createBranchSalesIngredient(sessionToken, branchInventoryId, quantity) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_create_sales_ingredient',
+    {
+      p_session_token: sessionToken,
+      p_branch_inventory_id: branchInventoryId,
+      p_quantity: quantity,
+      p_unit: 'g'
+    },
+    'Unable to add sales ingredient.'
+  )
+}
+
+export function updateBranchSalesIngredient(
+  sessionToken,
+  ingredientId,
+  branchInventoryId,
+  quantity
+) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_update_sales_ingredient',
+    {
+      p_session_token: sessionToken,
+      p_ingredient_id: ingredientId,
+      p_branch_inventory_id: branchInventoryId,
+      p_quantity: quantity,
+      p_unit: 'g'
+    },
+    'Unable to update sales ingredient.'
+  )
+}
+
+export function deleteBranchSalesIngredient(sessionToken, ingredientId) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_delete_sales_ingredient',
+    {
+      p_session_token: sessionToken,
+      p_ingredient_id: ingredientId
+    },
+    'Unable to delete sales ingredient.'
+  )
+}
+
+export function listBranchSalesRecipes(sessionToken) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_list_sales_recipes',
+    { p_session_token: sessionToken },
+    'Unable to load sales recipes.'
+  )
+}
+
+export function saveBranchSalesRecipe(sessionToken, recipeId, name, value, ingredients) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_save_sales_recipe',
+    {
+      p_session_token: sessionToken,
+      p_recipe_id: recipeId,
+      p_name: name,
+      p_value: value,
+      p_ingredients: ingredients
+    },
+    'Unable to save sales recipe.'
+  )
+}
+
+export function deleteBranchSalesRecipe(sessionToken, recipeId) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_delete_sales_recipe',
+    {
+      p_session_token: sessionToken,
+      p_recipe_id: recipeId
+    },
+    'Unable to delete sales recipe.'
+  )
+}
+
+export function listBranchSalesDailyDishSales(sessionToken, saleDate) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_list_daily_dish_sales',
+    {
+      p_session_token: sessionToken,
+      p_sale_date: saleDate
+    },
+    'Unable to load daily dish sales.'
+  )
+}
+
+export function listBranchSalesDailyIngredientUsage(sessionToken, saleDate) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_list_daily_ingredient_usage',
+    {
+      p_session_token: sessionToken,
+      p_sale_date: saleDate
+    },
+    'Unable to load daily ingredient usage.'
+  )
+}
+
+export function saveBranchSalesDailyDishSale(sessionToken, saleDate, recipeId, salesCount) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_save_daily_dish_sales',
+    {
+      p_session_token: sessionToken,
+      p_sale_date: saleDate,
+      p_recipe_id: recipeId,
+      p_sales_count: salesCount
+    },
+    'Unable to save daily dish sales.'
+  )
+}
+
+export function deleteBranchSalesDailyDishSale(sessionToken, saleId) {
+  return callBranchSalesInventoryRpc(
+    'branch_admin_delete_daily_dish_sales',
+    {
+      p_session_token: sessionToken,
+      p_sale_id: saleId
+    },
+    'Unable to delete daily dish sales.'
+  )
+}
+
 export async function listBranchInventoryRef(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()

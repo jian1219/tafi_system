@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import {
 	createBranchStockRequestBatch,
@@ -204,6 +205,7 @@ const loadRequestData = async (sessionToken) => {
 }
 
 export default function BranchRequestStock({ branchName = 'Branch', branchAdmin }) {
+	const confirm = useConfirm()
 	const sessionToken = branchAdmin?.session_token
 	const requestDraftStorageKey = getRequestDraftStorageKey(branchAdmin?.branch_id)
 	const [initialDraft] = useState(() => readRequestDraft(requestDraftStorageKey))
@@ -472,8 +474,12 @@ export default function BranchRequestStock({ branchName = 'Branch', branchAdmin 
 		}
 	}
 
-	const handleClearAllDraft = () => {
-		if (!window.confirm('Clear all unsent stock request items for this branch?')) return
+	const handleClearAllDraft = async () => {
+		if (!await confirm({
+			title: 'Clear this stock request draft?',
+			message: 'Clear all unsent stock request items for this branch?',
+			confirmLabel: 'Clear draft'
+		})) return
 
 		try {
 			if (!requestDraftStorageKey) {

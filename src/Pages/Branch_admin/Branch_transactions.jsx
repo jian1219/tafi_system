@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   createBranchFoodPandaTransaction,
@@ -111,6 +112,7 @@ export default function BranchTransactions({
   canManageTransactions = true,
   canDeleteTransactions = false
 }) {
+  const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [activeSection, setActiveSection] = useState('gcash')
   const [transactions, setTransactions] = useState({ gcash: [], foodPanda: [] })
@@ -294,9 +296,11 @@ export default function BranchTransactions({
 
   const handleDelete = async (section, transaction) => {
     const transactionType = section === 'gcash' ? 'GCash' : 'Food Panda'
-    if (!window.confirm(
-      `Delete this ${transactionType} transaction dated ${formatDate(transaction.date)} for ${formatCurrency(transaction.amount)}? This cannot be undone.`
-    )) {
+    if (!await confirm({
+      title: 'Delete this transaction?',
+      message: `Delete this ${transactionType} transaction dated ${formatDate(transaction.date)} for ${formatCurrency(transaction.amount)}? This cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) {
       return
     }
 

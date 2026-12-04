@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import {
   listAccountantAPSubsidiaryLedger,
   saveAccountantAPSubsidiaryLedgerEntry
@@ -79,6 +80,7 @@ export default function AccountantAPSubsidiaryLedger({
   supplierOptionsLoading = false,
   supplierOptionsError = ''
 }) {
+  const confirm = useConfirm()
   const [entries, setEntries] = useState([])
   const [form, setForm] = useState(createEmptyEntry)
   const [editingId, setEditingId] = useState('')
@@ -198,7 +200,11 @@ export default function AccountantAPSubsidiaryLedger({
     if (readOnly || !deleteEntry || isSaving || deletingId) return
     const entryLabel = [entry.payee_supplier_name, entry.po_no].filter(Boolean).join(' — ')
       || 'this AP entry'
-    if (!window.confirm(`Delete ${entryLabel}? This action cannot be undone.`)) return
+    if (!await confirm({
+      title: 'Delete this AP entry?',
+      message: `Delete ${entryLabel}? This action cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) return
 
     setError('')
     setMessage('')

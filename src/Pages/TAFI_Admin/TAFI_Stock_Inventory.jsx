@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Check, Download, History, Pencil, Trash2, X } from 'lucide-react'
 import {
 	addTafiAdminManualStockInventory,
@@ -73,6 +74,7 @@ function formatPriceCents(value) {
 const maximumBarcodeTotalPriceCents = BigInt('9'.repeat(31))
 
 export default function TafiStockInventory({ sessionToken }) {
+  const confirm = useConfirm()
 	const [stockItems, setStockItems] = useState([])
 	const [manualStockHistory, setManualStockHistory] = useState([])
 	const [barcodeScans, setBarcodeScans] = useState([])
@@ -430,7 +432,11 @@ export default function TafiStockInventory({ sessionToken }) {
 			setBarcodeDeleteError('Only barcode items with a count of zero can be deleted.')
 			return
 		}
-		if (!window.confirm(`Delete barcode ${item.barcode}? This removes it from Barcode Inventory; stock-in history will be kept.`)) {
+		if (!await confirm({
+			title: 'Delete this barcode?',
+			message: `Delete barcode ${item.barcode}? This removes it from Barcode Inventory; stock-in history will be kept.`,
+			confirmLabel: 'Delete'
+		})) {
 			return
 		}
 

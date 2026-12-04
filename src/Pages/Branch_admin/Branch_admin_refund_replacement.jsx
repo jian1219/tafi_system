@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Trash2 } from 'lucide-react'
 import {
   createBranchRefundSummaryEntry,
@@ -49,6 +50,7 @@ const formatDate = (dateKey) => new Date(`${dateKey}T12:00:00`).toLocaleDateStri
 })
 
 export default function BranchAdminRefundReplacement({ branchName = 'Branch', branchAdmin }) {
+  const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [entries, setEntries] = useState([])
   const [form, setForm] = useState(createEmptyEntry)
@@ -168,9 +170,11 @@ export default function BranchAdminRefundReplacement({ branchName = 'Branch', br
 
   const handleDeleteEntry = async (entry) => {
     if (isSaving || deletingEntryId) return
-    if (!window.confirm(
-      `Delete refund / replacement slip ${entry.refund_replacement_slip_no} dated ${formatDate(entry.date)}? This cannot be undone.`
-    )) return
+    if (!await confirm({
+      title: 'Delete this refund / replacement?',
+      message: `Delete refund / replacement slip ${entry.refund_replacement_slip_no} dated ${formatDate(entry.date)}? This cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) return
 
     setError('')
     setMessage('')

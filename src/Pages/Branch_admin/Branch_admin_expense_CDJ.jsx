@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   createBranchCDJEntry,
@@ -110,6 +111,7 @@ const formatDate = (dateKey) => new Date(`${dateKey}T12:00:00`).toLocaleDateStri
 })
 
 export default function BranchAdminExpenseCDJ({ branchName = 'Branch', branchAdmin }) {
+  const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [entries, setEntries] = useState([])
   const [form, setForm] = useState(createEmptyEntry)
@@ -282,9 +284,11 @@ export default function BranchAdminExpenseCDJ({ branchName = 'Branch', branchAdm
   }
 
   const handleDeleteEntry = async (entry) => {
-    if (!window.confirm(
-      `Delete this Cash Disbursement Journal entry for ${formatDate(entry.date)} (${entry.payee_supplier}, ${formatCurrency(entry.total)})? This cannot be undone.`
-    )) {
+    if (!await confirm({
+      title: 'Delete this Cash Disbursement Journal entry?',
+      message: `Delete this Cash Disbursement Journal entry for ${formatDate(entry.date)} (${entry.payee_supplier}, ${formatCurrency(entry.total)})? This cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) {
       return
     }
 

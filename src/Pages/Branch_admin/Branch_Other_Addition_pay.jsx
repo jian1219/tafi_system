@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Trash2 } from 'lucide-react'
 import {
   deleteBranchOvertimeHours,
@@ -56,6 +57,7 @@ const getWeekDates = (week) => {
 const getOvertimeKey = (employeeCode, date) => `${employeeCode}:${date}`
 
 export default function BranchOtherAdditionPay({ branchName = 'Bansasi Branch', branchAdmin }) {
+  const confirm = useConfirm()
   const [employees, setEmployees] = useState([])
   const [savedOvertimeHours, setSavedOvertimeHours] = useState([])
   const [overtimeHours, setOvertimeHours] = useState({})
@@ -241,9 +243,11 @@ export default function BranchOtherAdditionPay({ branchName = 'Bansasi Branch', 
   const deleteOvertime = async (group) => {
     if (!sessionToken || isSaving) return
     const periodLabel = `${formatWeekdayDate(group.week.startDate)} to ${formatWeekdayDate(group.week.endDate)}`
-    if (!window.confirm(
-      `Delete all ${group.totalHours.toFixed(2)} overtime hours for ${group.employeeName} during ${periodLabel}? This will update the selected week’s payroll and cannot be undone.`
-    )) return
+    if (!await confirm({
+      title: 'Delete these overtime hours?',
+      message: `Delete all ${group.totalHours.toFixed(2)} overtime hours for ${group.employeeName} during ${periodLabel}? This will update the selected week’s payroll and cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) return
 
     setError('')
     setMessage('')

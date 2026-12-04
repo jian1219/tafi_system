@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
 	createTafiAdminInventoryInformation,
@@ -16,6 +17,7 @@ const emptyForm = {
 }
 
 export default function TafiInventory({ sessionToken }) {
+  const confirm = useConfirm()
 	const [form, setForm] = useState(emptyForm)
 	const [inventoryItems, setInventoryItems] = useState([])
 	const [inventorySearch, setInventorySearch] = useState('')
@@ -130,9 +132,11 @@ export default function TafiInventory({ sessionToken }) {
 	}
 
 	const deleteItem = async (item) => {
-		if (!window.confirm(
-			`Permanently delete "${item.item_description}" and all linked stock balances, barcode records, requests, receipts, usage logs, stock history, and preparation records? This cannot be undone.`
-		)) return
+		if (!await confirm({
+			title: 'Permanently delete this inventory item?',
+			message: `Permanently delete "${item.item_description}" and all linked stock balances, barcode records, requests, receipts, usage logs, stock history, and preparation records? This cannot be undone.`,
+			confirmLabel: 'Delete permanently'
+		})) return
 
 		setIsSaving(true)
 		setErrorMessage('')

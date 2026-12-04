@@ -27,14 +27,28 @@ const formatDate = (dateKey) => new Date(`${dateKey}T12:00:00`).toLocaleDateStri
   year: 'numeric'
 })
 
+const getManilaMonthKey = () => {
+  const dateParts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit'
+  }).formatToParts(new Date())
+  const dateValues = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]))
+  return `${dateValues.year}-${dateValues.month}`
+}
+
 export default function BranchAdminSummaryCRJ({ branchName = 'Branch', branchAdmin, api }) {
   const sessionToken = branchAdmin?.session_token
   const listSummaries = api?.listBranchDailySummaryCRJ ?? listBranchDailySummaryCRJ
   const [activeSection, setActiveSection] = useState('daily')
   const [summaries, setSummaries] = useState([])
+  const [selectedMonth, setSelectedMonth] = useState(getManilaMonthKey)
   const [selectedSummaryId, setSelectedSummaryId] = useState('')
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
+  const visibleSummaries = summaries.filter(
+    (summary) => String(summary.date).slice(0, 7) === selectedMonth
+  )
 
   useEffect(() => {
     let isCurrent = true
@@ -111,8 +125,16 @@ export default function BranchAdminSummaryCRJ({ branchName = 'Branch', branchAdm
         <div className="cash-advance-history-heading">
           <div>
             <h4>Daily Summary</h4>
-            <p>{summaries.length} {summaries.length === 1 ? 'record' : 'records'}</p>
+            <p>{visibleSummaries.length} {visibleSummaries.length === 1 ? 'record' : 'records'}</p>
           </div>
+          <label className="cash-advance-month-control">
+            <span>Summary month</span>
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(event) => setSelectedMonth(event.target.value)}
+            />
+          </label>
         </div>
         {status === 'loading' && (
           <p className="accountant-inventory-empty" role="status">Loading daily summary…</p>
@@ -130,7 +152,7 @@ export default function BranchAdminSummaryCRJ({ branchName = 'Branch', branchAdm
               </tr>
             </thead>
             <tbody>
-              {summaries.map((summary) => (
+              {visibleSummaries.map((summary) => (
                 <tr
                   key={summary.id}
                   className={`branch-crj-summary-row${selectedSummaryId === summary.id ? ' is-selected' : ''}`}
@@ -156,10 +178,10 @@ export default function BranchAdminSummaryCRJ({ branchName = 'Branch', branchAdm
                   ))}
                 </tr>
               ))}
-              {status === 'ready' && summaries.length === 0 && (
+              {status === 'ready' && visibleSummaries.length === 0 && (
                 <tr>
                   <td className="employee-empty-state" colSpan={summaryColumns.length}>
-                    No daily summaries have been recorded.
+                    No daily summaries have been recorded for this month.
                   </td>
                 </tr>
               )}

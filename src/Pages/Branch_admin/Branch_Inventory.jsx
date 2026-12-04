@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Plus, Trash2, X } from 'lucide-react'
 import {
 	addBranchInventoryRefItem,
@@ -36,6 +37,7 @@ const getManilaDateKey = () => {
 }
 
 export default function BranchInventory({ branchName = 'Branch', branchAdmin }) {
+	const confirm = useConfirm()
 	const sessionToken = branchAdmin?.session_token
 	const [inventoryItems, setInventoryItems] = useState([])
 	const [activeInventorySection, setActiveInventorySection] = useState('main')
@@ -313,9 +315,11 @@ export default function BranchInventory({ branchName = 'Branch', branchAdmin }) 
 			setMainInventoryActionError('Main Inventory items can only be deleted when Available is 0.')
 			return
 		}
-		if (!window.confirm(
-			`Delete ${item.stock_no} — ${item.item_description} from Main Inventory? This permanently deletes its linked daily usage history. Ref Inventory will not be changed.`
-		)) {
+		if (!await confirm({
+			title: 'Delete this Main Inventory item?',
+			message: `Delete ${item.stock_no} — ${item.item_description} from Main Inventory? This permanently deletes its linked daily usage history. Ref Inventory will not be changed.`,
+			confirmLabel: 'Delete'
+		})) {
 			return
 		}
 
@@ -478,9 +482,11 @@ export default function BranchInventory({ branchName = 'Branch', branchAdmin }) 
 			setRefLoadError('Scan out all available Ref stock before deleting this item.')
 			return
 		}
-		if (!window.confirm(
-			`Remove ${item.stock_no} — ${item.item_description} from Ref Inventory? This will not delete the item from Main Inventory.`
-		)) {
+		if (!await confirm({
+			title: 'Remove this Ref Inventory item?',
+			message: `Remove ${item.stock_no} — ${item.item_description} from Ref Inventory? This will not delete the item from Main Inventory.`,
+			confirmLabel: 'Remove'
+		})) {
 			return
 		}
 

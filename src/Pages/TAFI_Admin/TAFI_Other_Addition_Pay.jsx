@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Trash2 } from 'lucide-react'
 import {
 	deleteTafiAdminHolidayPay,
@@ -70,6 +71,7 @@ const getWeekDates = (week) => {
 }
 
 export default function TafiOtherAdditionPay({ sessionToken }) {
+  const confirm = useConfirm()
 	const [branches, setBranches] = useState([])
 	const [employees, setEmployees] = useState([])
 	const [selectedBranchId, setSelectedBranchId] = useState('')
@@ -433,9 +435,11 @@ export default function TafiOtherAdditionPay({ sessionToken }) {
 		if (!isHolidayPayType || isSaving || deletingHolidayId) return
 		const holidayPayType = additionTypes.find((type) => type.key === entry.addition_type)
 		if (!holidayPayType) return
-		if (!window.confirm(
-			`Delete ${entry.employee_name}’s ${holidayPayType.label} of ${formatCurrency(Number(entry.amount))} for ${formatDate(entry.holiday_date)}? This cannot be undone.`
-		)) return
+		if (!await confirm({
+			title: 'Delete this holiday pay entry?',
+			message: `Delete ${entry.employee_name}’s ${holidayPayType.label} of ${formatCurrency(Number(entry.amount))} for ${formatDate(entry.holiday_date)}? This cannot be undone.`,
+			confirmLabel: 'Delete'
+		})) return
 
 		setError('')
 		setMessage('')

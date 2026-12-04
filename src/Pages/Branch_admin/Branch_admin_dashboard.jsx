@@ -26,6 +26,7 @@ import BranchOtherDeduction from './Branch_Other_deduction'
 import BranchOtherAdditionPay from './Branch_Other_Addition_pay'
 import BranchEmployeeLeaveCredits from './Branch_employee_leave_credits'
 import BranchInventory from './Branch_Inventory'
+import BranchSalesInventory from './Branch_sales_inventory'
 import BranchInventoryLog from './Branch_Inventory_log'
 import BranchStockCard from './Branch_Stock_card'
 import BranchStockRecord from './Branch_Stock_record'
@@ -86,6 +87,7 @@ const navigationGroups = [
     label: 'Inventory',
     items: [
       { name: 'Branch Inventory', label: 'Branch Inventory', component: BranchInventory, icon: Package },
+      { name: 'Branch Sales Inventory', label: 'Branch Sales Inventory', component: BranchSalesInventory, icon: Package },
       { name: 'Daily Inventory Log', label: 'Daily Inventory Log', component: BranchInventoryLog, icon: CalendarDays },
       { name: 'Branch Stock Card', label: 'Branch Stock Card', component: BranchStockCard, icon: ClipboardList },
       { name: 'Branch Stock Record', label: 'Branch Stock Record', component: BranchStockRecord, icon: ClipboardList },

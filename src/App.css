@@ -13475,3 +13475,402 @@ fieldset.employee-emergency-contact-box {
     width: 100%;
   }
 }
+.app-confirmation-overlay {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(15 23 42 / 62%);
+  backdrop-filter: blur(4px);
+  animation: app-confirmation-fade-in 140ms ease-out;
+}
+
+.app-confirmation-dialog {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 24px;
+  width: min(100%, 480px);
+  padding: 28px;
+  border: 1px solid rgb(226 232 240 / 90%);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgb(15 23 42 / 30%);
+  animation: app-confirmation-pop-in 180ms ease-out;
+}
+
+.app-confirmation-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 16px;
+  color: #b91c1c;
+  background: #fee2e2;
+}
+
+.app-confirmation-content {
+  min-width: 0;
+}
+
+.app-confirmation-eyebrow {
+  margin: 0 0 5px;
+  color: #b91c1c;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.app-confirmation-content h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.app-confirmation-content > p:last-child {
+  margin: 10px 0 0;
+  color: #475569;
+  font-size: 0.94rem;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.app-confirmation-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.app-confirmation-actions button {
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.app-confirmation-actions button:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.app-confirmation-actions button:active {
+  transform: translateY(1px);
+}
+
+.app-confirmation-cancel {
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  background: #fff;
+}
+
+.app-confirmation-cancel:hover {
+  background: #f1f5f9;
+}
+
+.app-confirmation-accept {
+  border: 1px solid #b91c1c;
+  color: #fff;
+  background: #dc2626;
+  box-shadow: 0 4px 10px rgb(220 38 38 / 18%);
+}
+
+.app-confirmation-accept:hover {
+  background: #b91c1c;
+}
+
+@keyframes app-confirmation-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes app-confirmation-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 520px) {
+  .app-confirmation-overlay {
+    padding: 16px;
+  }
+
+  .app-confirmation-dialog {
+    padding: 22px;
+    border-radius: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-confirmation-overlay,
+  .app-confirmation-dialog {
+    animation: none;
+  }
+
+  .app-confirmation-actions button {
+    transition: none;
+  }
+}
+
+.branch-sales-inventory {
+  display: grid;
+  gap: 20px;
+}
+
+.branch-sales-inventory-heading {
+  margin-bottom: 0;
+}
+
+.branch-sales-inventory-heading h2 {
+  margin: 0 0 6px;
+}
+
+.branch-sales-inventory-heading p,
+.branch-sales-inventory-panel-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+
+.branch-sales-inventory-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.branch-sales-inventory-panel {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.branch-sales-inventory-panel-heading {
+  margin-bottom: 18px;
+}
+
+.branch-sales-inventory-panel-heading h3 {
+  margin: 0 0 5px;
+  color: #0f172a;
+  font-size: 1.08rem;
+}
+
+.branch-sales-inventory-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.branch-sales-inventory-form .accountant-inventory-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.branch-sales-inventory-form-actions,
+.branch-sales-inventory-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-sales-inventory-secondary-button,
+.branch-sales-inventory-icon-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #334155;
+  background: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.branch-sales-inventory-secondary-button:hover:not(:disabled),
+.branch-sales-inventory-icon-button:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.branch-sales-inventory-secondary-button:disabled,
+.branch-sales-inventory-icon-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.branch-sales-inventory-icon-button {
+  width: 36px;
+  min-height: 36px;
+  padding: 7px;
+}
+
+.branch-sales-inventory-icon-button.is-danger {
+  color: #b91c1c;
+}
+
+.branch-sales-inventory-table th,
+.branch-sales-inventory-table td {
+  vertical-align: middle;
+}
+
+.branch-sales-inventory-stock-no {
+  display: block;
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.branch-sales-inventory-select-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.branch-sales-inventory-select-row .branch-sales-inventory-secondary-button {
+  min-height: 42px;
+  margin-bottom: 0;
+}
+
+.branch-sales-inventory-selected {
+  display: grid;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.branch-sales-inventory-selected h4 {
+  margin: 0;
+  color: #334155;
+  font-size: 0.9rem;
+}
+
+.branch-sales-inventory-selected-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px auto 36px;
+  align-items: center;
+  gap: 8px;
+  color: #334155;
+  font-size: 0.85rem;
+}
+
+.branch-sales-inventory-selected-row input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.branch-sales-inventory-recipe-list {
+  display: grid;
+  gap: 12px;
+}
+
+.branch-sales-inventory-date {
+  display: grid;
+  max-width: 260px;
+  gap: 6px;
+  margin-bottom: 14px;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.branch-sales-inventory-date input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #0f172a;
+  background: #fff;
+  font: inherit;
+}
+
+.branch-sales-inventory-date input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.branch-sales-inventory-footnote {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.branch-sales-inventory-recipe-card {
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.branch-sales-inventory-recipe-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.branch-sales-inventory-recipe-heading h4 {
+  margin: 0 0 4px;
+  color: #0f172a;
+}
+
+.branch-sales-inventory-recipe-heading p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.85rem;
+}
+
+.branch-sales-inventory-recipe-card ul {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  color: #475569;
+  font-size: 0.86rem;
+}
+
+.branch-sales-inventory-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 520px) {
+  .branch-sales-inventory-panel {
+    padding: 13px;
+  }
+
+  .branch-sales-inventory-selected-row {
+    grid-template-columns: minmax(0, 1fr) 76px auto 36px;
+    gap: 5px;
+    font-size: 0.78rem;
+  }
+
+  .branch-sales-inventory-select-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

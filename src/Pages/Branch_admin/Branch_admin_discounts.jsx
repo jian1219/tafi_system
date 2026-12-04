@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   createBranchSalesDiscount,
@@ -60,6 +61,7 @@ export default function BranchAdminDiscounts({
   api,
   canManageDiscounts = true
 }) {
+  const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const createSalesDiscount = api?.createBranchSalesDiscount ?? createBranchSalesDiscount
   const listSalesDiscounts = api?.listBranchSalesDiscounts ?? listBranchSalesDiscounts
@@ -237,7 +239,11 @@ export default function BranchAdminDiscounts({
 
   const handleDelete = async (discount) => {
     const description = `${discount.type} discount for ${formatDate(discount.date)}`
-    if (!window.confirm(`Delete this ${description}? This action cannot be undone.`)) return
+    if (!await confirm({
+      title: 'Delete this discount?',
+      message: `Delete this ${description}? This action cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) return
 
     setError('')
     setMessage('')

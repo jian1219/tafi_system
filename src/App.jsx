@@ -13,6 +13,7 @@ import SuperAdminLogin from './Pages/Super_Admin/Super_Admin'
 import SuperAdminDashboard from './Pages/Super_Admin/Super_Admin_Dashboard'
 import CounterScannerLogin from './Pages/Branch_Scanner/Counter_Scanner/Counter_scanner_login'
 import CounterScannerDashboard from './Pages/Branch_Scanner/Counter_Scanner/Counter_scanner_dashboard'
+import { ConfirmationProvider } from './lib/ConfirmationProvider'
 import logoImage from './images/Tafi logo transparent.png'
 import './App.css'
 
@@ -135,23 +136,25 @@ function Home() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/accountant-login" element={<AccountantLogin />} />
-        <Route path="/accountant-dashboard" element={<AccountantDashboard />} />
-        <Route path="/tafi-admin-login" element={<AdminLogin />} />
-        <Route path="/tafi-dashboard" element={<TafiDashboard />} />
-        <Route path="/branch-admin-login" element={<BranchAdminLogin />} />
-        <Route path="/counter-scanner-login" element={<CounterScannerLogin />} />
-        <Route path="/counter-scanner-dashboard" element={<CounterScannerDashboard />} />
-        <Route path="/guest-login" element={<GuestLogin />} />
-        <Route path="/guest-dashboard" element={<GuestDashboard />} />
-        <Route path="/super-admin-login" element={<SuperAdminLogin />} />
-        <Route path="/branch-admin-dashboard" element={<BranchAdminDashboard />} />
-        <Route path="/super-admin-dashboard" element={<SuperAdminDashboard />} />
-      </Routes>
-    </BrowserRouter>
+    <ConfirmationProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/accountant-login" element={<AccountantLogin />} />
+          <Route path="/accountant-dashboard" element={<AccountantDashboard />} />
+          <Route path="/tafi-admin-login" element={<AdminLogin />} />
+          <Route path="/tafi-dashboard" element={<TafiDashboard />} />
+          <Route path="/branch-admin-login" element={<BranchAdminLogin />} />
+          <Route path="/counter-scanner-login" element={<CounterScannerLogin />} />
+          <Route path="/counter-scanner-dashboard" element={<CounterScannerDashboard />} />
+          <Route path="/guest-login" element={<GuestLogin />} />
+          <Route path="/guest-dashboard" element={<GuestDashboard />} />
+          <Route path="/super-admin-login" element={<SuperAdminLogin />} />
+          <Route path="/branch-admin-dashboard" element={<BranchAdminDashboard />} />
+          <Route path="/super-admin-dashboard" element={<SuperAdminDashboard />} />
+        </Routes>
+      </BrowserRouter>
+    </ConfirmationProvider>
   )
 }
 
