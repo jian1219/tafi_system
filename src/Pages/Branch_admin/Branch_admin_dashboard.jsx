@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import {
   CalendarCheck,
   CalendarDays,
+  Camera,
   ClipboardList,
   CircleDollarSign,
   ChevronDown,
@@ -18,6 +19,7 @@ import {
 import logoImage from '../../images/Tafi logo transparent.png'
 import BranchAdminEmployee from './Branch_admin_employee'
 import BranchAttendanceMonitoring from './Branch_attendance_monitoring'
+import BranchAutomaticFacialAttendance from './Branch_automatic_facial_attendance'
 import BranchPayroll from './Branch_Payroll'
 //import BranchReport from './Branch_report'
 //import BranchMandatoryContributionEmployee from './Branch_Mandatory_contribution_employee'
@@ -50,6 +52,7 @@ const navigationGroups = [
     items: [
       { name: 'Employee Info', label: 'Employee', component: BranchAdminEmployee, icon: Users },
       { name: 'Attendance monitoring', label: 'Employee Attendance', component: BranchAttendanceMonitoring, icon: CalendarDays },
+      { name: 'Automatic facial attendance', label: 'Automatic Facial Attendance', component: BranchAutomaticFacialAttendance, icon: Camera },
       { name: 'Employee Leave Credits', label: 'Leave Credits', component: BranchEmployeeLeaveCredits, icon: CalendarCheck }
     ]
   },

@@ -1214,6 +1214,37 @@ export async function setTafiAdminAttendancePeriodAccessMode(sessionToken, branc
   }
 }
 
+export async function getTafiAdminManualAttendanceEnabled(sessionToken, branchId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_get_manual_attendance_enabled', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load the manual attendance setting.')
+    }
+  }
+}
+
+export async function setTafiAdminManualAttendanceEnabled(sessionToken, branchId, enabled) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_set_manual_attendance_enabled', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_enabled: enabled
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the manual attendance setting.')
+    }
+  }
+}
+
 export async function listTafiAdminOvertimeHours(sessionToken, branchId, startDate, endDate) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -5440,6 +5471,128 @@ export async function saveBranchAttendance(sessionToken, attendanceDate, records
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to save attendance.')
+    }
+  }
+}
+
+export async function getBranchAttendanceMode(sessionToken, attendanceDate) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_get_attendance_mode', {
+      p_session_token: sessionToken,
+      p_attendance_date: attendanceDate
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load the attendance mode.')
+    }
+  }
+}
+
+export async function getBranchManualAttendanceEnabled(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_get_manual_attendance_enabled', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to verify whether manual attendance is enabled.')
+    }
+  }
+}
+
+export async function setBranchAttendanceMode(sessionToken, attendanceDate, mode) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_set_attendance_mode', {
+      p_session_token: sessionToken,
+      p_attendance_date: attendanceDate,
+      p_mode: mode
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to change the attendance mode.')
+    }
+  }
+}
+
+export async function listBranchFaceTemplates(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_list_face_templates', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load enrolled face templates.')
+    }
+  }
+}
+
+export async function listBranchFaceEnrollments(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_list_face_enrollments', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load face enrollment records.')
+    }
+  }
+}
+
+export async function saveBranchFaceTemplate(sessionToken, employeeCode, embedding, consent) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_save_face_template', {
+      p_session_token: sessionToken,
+      p_employee_code: employeeCode,
+      p_embedding: embedding,
+      p_consent: consent
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to save the face enrollment.')
+    }
+  }
+}
+
+export async function deleteBranchFaceTemplate(sessionToken, employeeCode) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_delete_face_template', {
+      p_session_token: sessionToken,
+      p_employee_code: employeeCode
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the face enrollment.')
+    }
+  }
+}
+
+export async function markBranchFacialAttendance(sessionToken, attendanceDate, employeeCode, shift) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_mark_facial_attendance', {
+      p_session_token: sessionToken,
+      p_attendance_date: attendanceDate,
+      p_employee_code: employeeCode,
+      p_shift: shift
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to record facial attendance.')
     }
   }
 }

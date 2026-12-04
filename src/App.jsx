@@ -7,6 +7,7 @@ import AdminLogin from './Pages/TAFI_Admin/TAFI_Admin_login'
 import TafiDashboard from './Pages/TAFI_Admin/TAFI_Dashboard'
 import BranchAdminLogin from './Pages/Branch_admin/Branch_admin_login'
 import BranchAdminDashboard from './Pages/Branch_admin/Branch_admin_dashboard'
+import BranchAttendanceTablet from './Pages/Branch_admin/Branch_attendance_tablet'
 import GuestLogin from './Pages/Owner/Guest_login'
 import GuestDashboard from './Pages/Owner/Guest_Dashboard'
 import SuperAdminLogin from './Pages/Super_Admin/Super_Admin'
@@ -145,6 +146,11 @@ function App() {
           <Route path="/tafi-admin-login" element={<AdminLogin />} />
           <Route path="/tafi-dashboard" element={<TafiDashboard />} />
           <Route path="/branch-admin-login" element={<BranchAdminLogin />} />
+          <Route
+            path="/branch-attendance-tablet-login"
+            element={<BranchAdminLogin redirectTo="/branch-attendance-tablet" attendanceTablet />}
+          />
+          <Route path="/branch-attendance-tablet" element={<BranchAttendanceTablet />} />
           <Route path="/counter-scanner-login" element={<CounterScannerLogin />} />
           <Route path="/counter-scanner-dashboard" element={<CounterScannerDashboard />} />
           <Route path="/guest-login" element={<GuestLogin />} />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import {
 	listTafiAdminAttendance,
 	listTafiAdminAttendancePeriodControls,
@@ -16,6 +17,8 @@ import {
 	saveTafiAdminAttendance,
 	getTafiAdminAttendancePeriodAccessMode,
 	setTafiAdminAttendancePeriodAccessMode,
+	getTafiAdminManualAttendanceEnabled,
+	setTafiAdminManualAttendanceEnabled,
 	setTafiAdminAttendancePeriodLock
 } from '../../lib/supabase'
 import {
@@ -125,6 +128,7 @@ function formatSubmittedAt(timestamp) {
 }
 
 export default function TafiEmployeeAttendance({ sessionToken, readOnly = false }) {
+	const confirm = useConfirm()
 	const [attendanceDateKey] = useState(() => getLocalDateKey(new Date()))
 	const [activeTab, setActiveTab] = useState(readOnly ? 'weekly' : 'daily')
 	const [branches, setBranches] = useState([])
@@ -140,6 +144,7 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 	const [submissionHistory, setSubmissionHistory] = useState([])
 	const [periodControls, setPeriodControls] = useState([])
 	const [periodAccessMode, setPeriodAccessMode] = useState('weekly')
+	const [manualAttendanceEnabled, setManualAttendanceEnabled] = useState(null)
 	const [historyOffset, setHistoryOffset] = useState(0)
 	const [historyReloadKey, setHistoryReloadKey] = useState(0)
 	const [hasMoreHistory, setHasMoreHistory] = useState(false)
@@ -150,6 +155,8 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 	const [isLoadingPeriodControls, setIsLoadingPeriodControls] = useState(false)
 	const [isLoadingPeriodAccessMode, setIsLoadingPeriodAccessMode] = useState(false)
 	const [isSavingPeriodAccessMode, setIsSavingPeriodAccessMode] = useState(false)
+	const [isLoadingManualAttendance, setIsLoadingManualAttendance] = useState(false)
+	const [isSavingManualAttendance, setIsSavingManualAttendance] = useState(false)
 	const [isSaving, setIsSaving] = useState(false)
 	const [selectedWeekIndex, setSelectedWeekIndex] = useState(0)
 	const [loadError, setLoadError] = useState('')
@@ -158,6 +165,8 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 	const [historyError, setHistoryError] = useState('')
 	const [periodControlsError, setPeriodControlsError] = useState('')
 	const [periodControlsMessage, setPeriodControlsMessage] = useState('')
+	const [manualAttendanceError, setManualAttendanceError] = useState('')
+	const [manualAttendanceMessage, setManualAttendanceMessage] = useState('')
 	const [periodControlAction, setPeriodControlAction] = useState('')
 	const [saveMessage, setSaveMessage] = useState('')
 	const [saveError, setSaveError] = useState('')
@@ -302,6 +311,38 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 		}
 
 		loadPeriodAccessMode()
+		return () => {
+			isCurrent = false
+		}
+	}, [activeTab, sessionToken, selectedBranchId])
+
+	useEffect(() => {
+		if (activeTab !== 'access' || !sessionToken || !selectedBranchId) return undefined
+
+		let isCurrent = true
+		const loadManualAttendanceAccess = async () => {
+			setIsLoadingManualAttendance(true)
+			setManualAttendanceError('')
+			setManualAttendanceMessage('')
+			const { data, error } = await getTafiAdminManualAttendanceEnabled(
+				sessionToken,
+				selectedBranchId
+			)
+			if (!isCurrent) return
+
+			if (error) {
+				setManualAttendanceEnabled(null)
+				setManualAttendanceError(error.message)
+			} else if (typeof data !== 'boolean') {
+				setManualAttendanceEnabled(null)
+				setManualAttendanceError('The manual attendance service returned invalid data.')
+			} else {
+				setManualAttendanceEnabled(data)
+			}
+			setIsLoadingManualAttendance(false)
+		}
+
+		loadManualAttendanceAccess()
 		return () => {
 			isCurrent = false
 		}
@@ -730,6 +771,42 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 		)
 	}
 
+	const updateManualAttendanceAccess = async (enabled) => {
+		if (
+			enabled === manualAttendanceEnabled
+			|| isSavingManualAttendance
+			|| !selectedBranchId
+		) return
+
+		if (!enabled) {
+			const accepted = await confirm({
+				title: 'Disable manual attendance for this branch?',
+				message: 'Branch Admins will no longer be able to save manual attendance. They may need to switch today to Automatic Facial Attendance.',
+				confirmLabel: 'Disable manual attendance'
+			})
+			if (!accepted) return
+		}
+
+		setIsSavingManualAttendance(true)
+		setManualAttendanceError('')
+		setManualAttendanceMessage('')
+		const { error } = await setTafiAdminManualAttendanceEnabled(
+			sessionToken,
+			selectedBranchId,
+			enabled
+		)
+		setIsSavingManualAttendance(false)
+		if (error) {
+			setManualAttendanceError(error.message)
+			return
+		}
+
+		setManualAttendanceEnabled(enabled)
+		setManualAttendanceMessage(
+			`Manual attendance is ${enabled ? 'enabled' : 'disabled'} for ${selectedBranch?.branch_name ?? 'the selected branch'}.`
+		)
+	}
+
 	const loadOlderSubmissions = async () => {
 		if (isLoadingHistory || !hasMoreHistory) return
 
@@ -1132,33 +1209,72 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 							<span>Periods lock automatically after their end date.</span>
 						</div>
 					</div>
-					<div className="attendance-period-mode">
-						<strong>Period access</strong>
-						<div className="attendance-period-mode-options" role="radiogroup" aria-label="Attendance period access mode">
-							<label className={periodAccessMode === 'weekly' ? 'selected' : ''}>
-								<input
-									type="radio"
-									name="attendance-period-access-mode"
-									value="weekly"
-									checked={periodAccessMode === 'weekly'}
-									onChange={() => updatePeriodAccessMode('weekly')}
-									disabled={isLoadingPeriodAccessMode || isSavingPeriodAccessMode}
-								/>
-								<span>Weekly</span>
-								<small>Covered period, Week 1, and so on</small>
-							</label>
-							<label className={periodAccessMode === 'daily' ? 'selected' : ''}>
-								<input
-									type="radio"
-									name="attendance-period-access-mode"
-									value="daily"
-									checked={periodAccessMode === 'daily'}
-									onChange={() => updatePeriodAccessMode('daily')}
-									disabled={isLoadingPeriodAccessMode || isSavingPeriodAccessMode}
-								/>
-								<span>Daily</span>
-								<small>Each calendar day locks automatically the next day</small>
-							</label>
+					<div className="attendance-access-settings">
+						<div className="attendance-period-mode">
+							<strong>Period access</strong>
+							<div className="attendance-period-mode-options" role="radiogroup" aria-label="Attendance period access mode">
+								<label className={periodAccessMode === 'weekly' ? 'selected' : ''}>
+									<input
+										type="radio"
+										name="attendance-period-access-mode"
+										value="weekly"
+										checked={periodAccessMode === 'weekly'}
+										onChange={() => updatePeriodAccessMode('weekly')}
+										disabled={isLoadingPeriodAccessMode || isSavingPeriodAccessMode}
+									/>
+									<span>Weekly</span>
+									<small>Covered period, Week 1, and so on</small>
+								</label>
+								<label className={periodAccessMode === 'daily' ? 'selected' : ''}>
+									<input
+										type="radio"
+										name="attendance-period-access-mode"
+										value="daily"
+										checked={periodAccessMode === 'daily'}
+										onChange={() => updatePeriodAccessMode('daily')}
+										disabled={isLoadingPeriodAccessMode || isSavingPeriodAccessMode}
+									/>
+									<span>Daily</span>
+									<small>Each calendar day locks automatically the next day</small>
+								</label>
+							</div>
+						</div>
+						<div className="attendance-period-mode attendance-manual-access-mode">
+							<strong>Manual attendance</strong>
+							<p>Choose whether Branch Admins can use manual attendance for this branch.</p>
+							<div className="attendance-period-mode-options" role="radiogroup" aria-label="Manual attendance access">
+								<label className={manualAttendanceEnabled === true ? 'selected' : ''}>
+									<input
+										type="radio"
+										name="manual-attendance-access"
+										value="enabled"
+										checked={manualAttendanceEnabled === true}
+										onChange={() => updateManualAttendanceAccess(true)}
+										disabled={!selectedBranchId || isLoadingManualAttendance || isSavingManualAttendance || manualAttendanceEnabled === null}
+									/>
+									<span>Enabled</span>
+									<small>Branch Admin can choose Manual</small>
+								</label>
+								<label className={manualAttendanceEnabled === false ? 'selected' : ''}>
+									<input
+										type="radio"
+										name="manual-attendance-access"
+										value="disabled"
+										checked={manualAttendanceEnabled === false}
+										onChange={() => updateManualAttendanceAccess(false)}
+										disabled={!selectedBranchId || isLoadingManualAttendance || isSavingManualAttendance || manualAttendanceEnabled === null}
+									/>
+									<span>Disabled</span>
+									<small>Manual entry is blocked</small>
+								</label>
+							</div>
+							<small className="attendance-manual-access-hint">
+								{!selectedBranchId
+									? 'Select a branch to change this setting.'
+									: isLoadingManualAttendance || isSavingManualAttendance
+										? 'Updating branch access…'
+										: 'Disabling manual access does not change the selected method for today.'}
+							</small>
 						</div>
 					</div>
 					{periodControlsError && (
@@ -1166,8 +1282,16 @@ export default function TafiEmployeeAttendance({ sessionToken, readOnly = false 
 							Could not load attendance period controls: {periodControlsError}
 						</p>
 					)}
+					{manualAttendanceError && (
+						<p className="payroll-contribution-message error" role="alert">
+							Could not update manual attendance access: {manualAttendanceError}
+						</p>
+					)}
 					{periodControlsMessage && (
 						<p className="payroll-contribution-message" role="status">{periodControlsMessage}</p>
+					)}
+					{manualAttendanceMessage && (
+						<p className="payroll-contribution-message" role="status">{manualAttendanceMessage}</p>
 					)}
 					{isLoadingPeriodAccessMode || isSavingPeriodAccessMode || isLoadingPeriodControls ? (
 						<p className="payroll-contribution-message" role="status">Loading attendance period controls…</p>

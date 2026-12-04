@@ -4,7 +4,10 @@ import { ArrowRight, LockKeyhole, Store, UserRound } from 'lucide-react'
 import { verifyBranchAdminCredentials } from '../../lib/supabase'
 import logoImage from '../../images/Tafi logo transparent.png'
 
-export default function BranchAdminLogin() {
+export default function BranchAdminLogin({
+  redirectTo = '/branch-admin-dashboard',
+  attendanceTablet = false
+}) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loginMessage, setLoginMessage] = useState('')
@@ -30,7 +33,7 @@ export default function BranchAdminLogin() {
       } catch {
         // The route state still carries the profile when session storage is unavailable.
       }
-      navigate('/branch-admin-dashboard', { state: { branchAdmin: profile } })
+      navigate(redirectTo, { state: { branchAdmin: profile } })
     }
   }
 
@@ -41,10 +44,16 @@ export default function BranchAdminLogin() {
           <img src={logoImage} alt="Triton ACCE Food Inc. logo" className="brand-logo" />
         </div>
         <div className="login-brand-message">
-          <p className="eyebrow">TRITON ACCE FOOD INC. · BRANCH OPERATIONS</p>
-          <h1>Your branch, in view.</h1>
+          <p className="eyebrow">
+            {attendanceTablet
+              ? 'TRITON ACCE FOOD INC. · TABLET ATTENDANCE'
+              : 'TRITON ACCE FOOD INC. · BRANCH OPERATIONS'}
+          </p>
+          <h1>{attendanceTablet ? 'Attendance, ready for the day.' : 'Your branch, in view.'}</h1>
           <p className="brand-copy">
-            Keep daily attendance, team activity, and branch operations moving together.
+            {attendanceTablet
+              ? 'Sign in with your Branch Admin account to open the dedicated attendance tablet.'
+              : 'Keep daily attendance, team activity, and branch operations moving together.'}
           </p>
         </div>
         <p className="brand-reserve">One workspace. Every team in sync.</p>
@@ -54,10 +63,14 @@ export default function BranchAdminLogin() {
         <section className="login-panel role-login-panel">
         <p className="role-tag admin-role-tag">
           <Store size={16} aria-hidden="true" />
-          Branch Admin
+          {attendanceTablet ? 'Branch Admin · Tablet attendance' : 'Branch Admin'}
         </p>
-        <h2>Welcome back</h2>
-        <p className="login-description">Sign in to manage your branch workspace.</p>
+        <h2>{attendanceTablet ? 'Tablet attendance sign-in' : 'Welcome back'}</h2>
+        <p className="login-description">
+          {attendanceTablet
+            ? 'Use the same email and password as your Branch Admin account.'
+            : 'Sign in to manage your branch workspace.'}
+        </p>
 
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="input-group">
@@ -99,9 +112,20 @@ export default function BranchAdminLogin() {
           {loginMessage && <p className="login-notice error" role="alert">{loginMessage}</p>}
         </form>
 
-        <Link to="/" className="back-link">
-          ← Back to role selection
-        </Link>
+        {attendanceTablet ? (
+          <Link to="/branch-admin-login" className="back-link">
+            ← Branch Admin dashboard login
+          </Link>
+        ) : (
+          <>
+            <Link to="/branch-attendance-tablet-login" className="back-link">
+              Open tablet facial attendance
+            </Link>
+            <Link to="/" className="back-link">
+              ← Back to role selection
+            </Link>
+          </>
+        )}
         </section>
       </main>
     </div>

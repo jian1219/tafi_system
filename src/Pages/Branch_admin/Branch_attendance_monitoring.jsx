@@ -5,6 +5,8 @@ import {
   getBranchAttendancePeriodControl,
   listBranchOvertimeHours,
   listBranchUndertimeDeductions,
+  getBranchAttendanceMode,
+  getBranchManualAttendanceEnabled,
   requestBranchAttendancePeriodUnlock,
   saveBranchAttendance
 } from '../../lib/supabase'
@@ -97,6 +99,10 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
   const [monthlyMetricsError, setMonthlyMetricsError] = useState('')
   const [isLoading, setIsLoading] = useState(Boolean(branchAdmin?.session_token))
   const [attendancePeriodControl, setAttendancePeriodControl] = useState(null)
+  const [attendanceInputMode, setAttendanceInputMode] = useState(null)
+  const [manualAttendanceEnabled, setManualAttendanceEnabled] = useState(null)
+  const [isLoadingAttendanceMode, setIsLoadingAttendanceMode] = useState(Boolean(sessionToken))
+  const [attendanceModeError, setAttendanceModeError] = useState('')
   const [isLoadingPeriodControl, setIsLoadingPeriodControl] = useState(Boolean(sessionToken))
   const [isRequestingUnlock, setIsRequestingUnlock] = useState(false)
   const [periodControlError, setPeriodControlError] = useState('')
@@ -104,6 +110,32 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
   const [saveError, setSaveError] = useState('')
   const isAttendancePeriodLocked = attendancePeriodControl?.is_locked === true
   const hasPendingUnlockRequest = Boolean(attendancePeriodControl?.pending_request_id)
+
+  useEffect(() => {
+    if (!sessionToken) return undefined
+
+    let isCurrent = true
+    Promise.all([
+      getBranchAttendanceMode(sessionToken, dailyAttendanceDateKey),
+      getBranchManualAttendanceEnabled(sessionToken)
+    ]).then(([modeResult, manualAccessResult]) => {
+      if (!isCurrent) return
+      const error = modeResult.error ?? manualAccessResult.error
+      if (error) {
+        setAttendanceInputMode(null)
+        setManualAttendanceEnabled(null)
+        setAttendanceModeError(error.message)
+      } else {
+        setAttendanceInputMode(modeResult.data ?? 'manual')
+        setManualAttendanceEnabled(manualAccessResult.data === true)
+      }
+      setIsLoadingAttendanceMode(false)
+    })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [sessionToken, dailyAttendanceDateKey])
 
   useEffect(() => {
     let isCurrent = true
@@ -364,6 +396,15 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
   })
 
   const saveAttendance = async () => {
+    if (
+      isLoadingAttendanceMode
+      || attendanceInputMode !== 'manual'
+      || manualAttendanceEnabled !== true
+    ) {
+      setSaveError(attendanceModeError || 'Manual attendance is disabled unless Manual mode is active for this date.')
+      setSaveMessage('')
+      return
+    }
     if (isAttendancePeriodLocked) {
       setSaveError('This attendance period is locked. Request TAFI Admin to unlock it before making changes.')
       setSaveMessage('')
@@ -553,6 +594,8 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                   onChange={(event) => {
                     if (!event.target.value) return
                     setIsLoading(true)
+                    setIsLoadingAttendanceMode(true)
+                    setAttendanceModeError('')
                     setDailyAttendanceDateKey(event.target.value)
                     setSaveMessage('')
                     setSaveError('')
@@ -577,6 +620,26 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
               <p className="payroll-contribution-message error" role="status">
                 This attendance period is locked. Attendance cannot be changed until TAFI Admin unlocks it.
                 {hasPendingUnlockRequest && ' An unlock request is pending with TAFI Admin.'}
+              </p>
+            )}
+            {isLoadingAttendanceMode && (
+              <p className="payroll-contribution-message" role="status">
+                Checking the attendance entry method for this date…
+              </p>
+            )}
+            {attendanceModeError && (
+              <p className="payroll-contribution-message error" role="alert">
+                Could not verify the attendance entry method: {attendanceModeError} Manual editing is disabled until this can be checked.
+              </p>
+            )}
+            {!isLoadingAttendanceMode && !attendanceModeError && attendanceInputMode === 'facial' && (
+              <p className="payroll-contribution-message error" role="status">
+                Automatic Facial Attendance is active for this date. Manual edits are disabled. Use the Automatic Facial Attendance page to switch modes.
+              </p>
+            )}
+            {!isLoadingAttendanceMode && !attendanceModeError && manualAttendanceEnabled === false && (
+              <p className="payroll-contribution-message error" role="status">
+                TAFI Admin has disabled manual attendance for this branch. Ask TAFI Admin to enable manual attendance before making manual entries.
               </p>
             )}
 
@@ -604,6 +667,9 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                           aria-label={`Shift for ${employee.name}`}
                           disabled={
                             isAttendancePeriodLocked
+                            || isLoadingAttendanceMode
+                            || attendanceInputMode !== 'manual'
+                            || manualAttendanceEnabled !== true
                             || isLoadingPeriodControl
                             || Boolean(periodControlError)
                           }
@@ -625,6 +691,9 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                       className="status-select"
                       disabled={
                         employee.isFiledLeave
+                        || isLoadingAttendanceMode
+                        || attendanceInputMode !== 'manual'
+                        || manualAttendanceEnabled !== true
                         || isAttendancePeriodLocked
                         || isLoadingPeriodControl
                         || Boolean(periodControlError)
@@ -652,6 +721,9 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                             value={employee.lateMinutes || ''}
                             disabled={
                               isAttendancePeriodLocked
+                              || isLoadingAttendanceMode
+                              || attendanceInputMode !== 'manual'
+                              || manualAttendanceEnabled !== true
                               || isLoadingPeriodControl
                               || Boolean(periodControlError)
                             }
@@ -693,6 +765,12 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                   : saveAttendance}
                 disabled={
                   isLoading
+                  || (!isAttendancePeriodLocked
+                    && (
+                      isLoadingAttendanceMode
+                      || attendanceInputMode !== 'manual'
+                      || manualAttendanceEnabled !== true
+                    ))
                   || isLoadingPeriodControl
                   || Boolean(periodControlError)
                   || isRequestingUnlock

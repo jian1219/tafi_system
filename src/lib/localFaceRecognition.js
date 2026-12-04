@@ -1,0 +1,131 @@
+const HUMAN_VERSION = '3.3.6'
+const HUMAN_SCRIPT_URL = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${HUMAN_VERSION}/dist/human.js`
+const HUMAN_MODEL_BASE_PATH = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${HUMAN_VERSION}/models/`
+
+let humanPromise
+
+function loadHumanScript() {
+  if (typeof window.Human === 'function') return Promise.resolve(window.Human)
+
+  return new Promise((resolve, reject) => {
+    const existingScript = document.querySelector('script[data-human-face-model]')
+    if (existingScript) {
+      if (existingScript.dataset.humanFaceLoaded === 'true') {
+        reject(new Error('The face model library loaded but did not initialize. Refresh the page and try again.'))
+        return
+      }
+      existingScript.addEventListener('load', () => resolve(window.Human), { once: true })
+      existingScript.addEventListener('error', () => {
+        existingScript.remove()
+        reject(new Error('Could not download the local face model library.'))
+      }, { once: true })
+      return
+    }
+
+    const script = document.createElement('script')
+    script.src = HUMAN_SCRIPT_URL
+    script.async = true
+    script.crossOrigin = 'anonymous'
+    script.referrerPolicy = 'no-referrer'
+    script.dataset.humanFaceModel = 'true'
+    script.onload = () => {
+      if (typeof window.Human !== 'function') {
+        reject(new Error('The downloaded face model library did not initialize.'))
+        script.remove()
+        return
+      }
+      script.dataset.humanFaceLoaded = 'true'
+      resolve(window.Human)
+    }
+    script.onerror = () => {
+      script.remove()
+      reject(new Error('Could not download the local face model library.'))
+    }
+    document.head.appendChild(script)
+  })
+}
+
+export function loadLocalFaceRecognizer() {
+  if (!humanPromise) {
+    humanPromise = loadHumanScript().then(async (Human) => {
+      const human = new Human({
+        modelBasePath: HUMAN_MODEL_BASE_PATH,
+        face: {
+          enabled: true,
+          detector: { enabled: true },
+          description: { enabled: true }
+        },
+        body: { enabled: false },
+        hand: { enabled: false },
+        object: { enabled: false },
+        segmentation: { enabled: false }
+      })
+      await human.load()
+      return human
+    }).catch((error) => {
+      humanPromise = null
+      throw error
+    })
+  }
+  return humanPromise
+}
+
+export async function readFaceEmbedding(human, imageSource) {
+  const result = await human.detect(imageSource)
+  if (result.face.length !== 1) {
+    throw new Error(result.face.length === 0
+      ? 'No face was detected. Center the employee in the camera and try again.'
+      : 'More than one face was detected. Make sure only the employee is in view.')
+  }
+
+  const embedding = result.face[0].embedding
+  if (!embedding?.length) {
+    throw new Error('The face model could not create a usable face template.')
+  }
+
+  return normalizeEmbedding(Array.from(embedding, Number))
+}
+
+export function combineFaceEmbeddings(embeddings) {
+  if (!embeddings.length) throw new Error('Capture the employee face before enrolling.')
+  const dimension = embeddings[0].length
+  if (!dimension || embeddings.some((embedding) => embedding.length !== dimension)) {
+    throw new Error('The face captures did not produce matching templates. Please capture them again.')
+  }
+
+  const average = Array.from({ length: dimension }, (_, index) =>
+    embeddings.reduce((sum, embedding) => sum + embedding[index], 0) / embeddings.length
+  )
+  return normalizeEmbedding(average)
+}
+
+export function findFaceMatch(human, embedding, templates) {
+  const matches = templates
+    .filter((template) => template.embedding?.length === embedding.length)
+    .map((template) => ({
+      employeeCode: template.employee_code,
+      similarity: human.match.similarity(embedding, template.embedding)
+    }))
+    .sort((left, right) => right.similarity - left.similarity)
+
+  const best = matches[0]
+  const runnerUp = matches[1]
+  if (
+    !best
+    || !Number.isFinite(best.similarity)
+    || best.similarity < 0.7
+    || (runnerUp && best.similarity - runnerUp.similarity < 0.06)
+  ) {
+    return null
+  }
+  return best
+}
+
+function normalizeEmbedding(embedding) {
+  if (embedding.some((value) => !Number.isFinite(value))) {
+    throw new Error('The face model returned an invalid template.')
+  }
+  const magnitude = Math.sqrt(embedding.reduce((sum, value) => sum + value * value, 0))
+  if (magnitude === 0) throw new Error('The face model returned an empty template.')
+  return embedding.map((value) => value / magnitude)
+}

@@ -2640,6 +2640,12 @@ fieldset.employee-emergency-contact-box {
   background: #f8fafc;
 }
 
+.attendance-access-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
 .attendance-period-mode {
   display: grid;
   gap: 10px;
@@ -2648,6 +2654,18 @@ fieldset.employee-emergency-contact-box {
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #fff;
+}
+
+.attendance-manual-access-mode > p,
+.attendance-manual-access-hint {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.attendance-manual-access-mode .attendance-manual-access-hint {
+  display: block;
 }
 
 .attendance-period-mode > strong {
@@ -9164,6 +9182,10 @@ fieldset.employee-emergency-contact-box {
     flex-direction: column;
   }
 
+  .attendance-access-settings {
+    grid-template-columns: 1fr;
+  }
+
   .attendance-period-mode-options {
     grid-template-columns: 1fr;
   }
@@ -13872,5 +13894,525 @@ fieldset.employee-emergency-contact-box {
 
   .branch-sales-inventory-select-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.branch-face-attendance {
+  display: grid;
+  gap: 20px;
+  color: #0f172a;
+}
+
+.branch-attendance-tablet-page {
+  min-height: 100vh;
+  padding: clamp(16px, 3vw, 36px);
+  background: #f8fafc;
+}
+
+.branch-attendance-tablet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1440px;
+  margin: 0 auto 20px;
+  padding: 14px 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.branch-attendance-tablet-header p {
+  margin: 0 0 4px;
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.branch-attendance-tablet-header strong {
+  color: #0f172a;
+}
+
+.branch-attendance-tablet-header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.branch-attendance-tablet-header button:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.branch-attendance-tablet-page > .branch-face-attendance {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.branch-face-header,
+.branch-face-mode-panel,
+.branch-face-card-heading,
+.branch-face-camera-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.branch-face-header {
+  align-items: flex-start;
+}
+
+.branch-face-header h2,
+.branch-face-card h3,
+.branch-face-mode-panel h3 {
+  margin: 0;
+  color: #10233f;
+}
+
+.branch-face-header > div:first-child > p:last-child,
+.branch-face-mode-panel p,
+.branch-face-card-heading p {
+  margin: 6px 0 0;
+  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.branch-face-eyebrow {
+  margin: 0 0 6px;
+  color: #0f766e;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.branch-face-date {
+  display: grid;
+  gap: 4px;
+  min-width: 180px;
+  padding: 12px 15px;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: #eff6ff;
+}
+
+.branch-face-date span,
+.branch-face-field > span {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.branch-face-date strong {
+  color: #1e3a8a;
+  font-size: 0.9rem;
+}
+
+.branch-face-mode-panel {
+  padding: 18px 20px;
+  border: 1px solid #dce7f3;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #f8fafc, #eff6ff);
+}
+
+.branch-face-mode-toggle {
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.branch-face-mode-toggle button,
+.branch-face-primary-button,
+.branch-face-secondary-button,
+.branch-face-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.branch-face-mode-toggle button {
+  min-height: 40px;
+  padding: 8px 13px;
+  color: #475569;
+  background: transparent;
+  font-size: 0.85rem;
+}
+
+.branch-face-mode-toggle button.active {
+  color: #fff;
+  background: #0f766e;
+  box-shadow: 0 4px 12px rgb(15 118 110 / 18%);
+}
+
+.branch-face-mode-toggle button:disabled,
+.branch-face-primary-button:disabled,
+.branch-face-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.branch-face-message {
+  margin: 0;
+  padding: 12px 15px;
+  border: 1px solid;
+  border-radius: 11px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.branch-face-message.error {
+  border-color: #fecaca;
+  color: #991b1b;
+  background: #fef2f2;
+}
+
+.branch-face-message.success {
+  border-color: #bbf7d0;
+  color: #166534;
+  background: #f0fdf4;
+}
+
+.branch-face-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.branch-face-card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 5%);
+}
+
+.branch-face-card-heading {
+  justify-content: flex-start;
+  margin-bottom: 16px;
+}
+
+.branch-face-card-heading h3 {
+  font-size: 1rem;
+}
+
+.branch-face-card-heading p {
+  font-size: 0.82rem;
+}
+
+.branch-face-card-icon {
+  display: grid;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  color: #0f766e;
+  background: #ccfbf1;
+}
+
+.branch-face-camera {
+  display: grid;
+  overflow: hidden;
+  min-height: 220px;
+  aspect-ratio: 16 / 9;
+  place-items: center;
+  border-radius: 13px;
+  background: #0b1220;
+}
+
+.branch-face-camera video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.branch-face-camera video.is-hidden {
+  display: none;
+}
+
+.branch-face-camera-placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 0.86rem;
+}
+
+.branch-face-camera-actions {
+  justify-content: flex-start;
+  margin-top: 13px;
+}
+
+.branch-face-primary-button,
+.branch-face-secondary-button {
+  min-height: 42px;
+  padding: 10px 15px;
+  font-size: 0.87rem;
+}
+
+.branch-face-primary-button {
+  color: #fff;
+  background: #0f766e;
+}
+
+.branch-face-primary-button:hover:not(:disabled) {
+  background: #115e59;
+  box-shadow: 0 5px 14px rgb(15 118 110 / 18%);
+  transform: translateY(-1px);
+}
+
+.branch-face-secondary-button {
+  color: #334155;
+  background: #e2e8f0;
+}
+
+.branch-face-secondary-button:hover:not(:disabled) {
+  background: #cbd5e1;
+}
+
+.branch-face-privacy-note {
+  margin: 13px 0 0;
+  color: #64748b;
+  font-size: 0.77rem;
+  line-height: 1.55;
+}
+
+.branch-face-field {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 15px;
+}
+
+.branch-face-field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  color: #1e293b;
+  background: #fff;
+  font: inherit;
+}
+
+.branch-face-today-list,
+.branch-face-enrolled-list {
+  display: grid;
+  gap: 8px;
+}
+
+.branch-face-today-list h4,
+.branch-face-enrolled-list h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 3px 0 5px;
+  color: #334155;
+  font-size: 0.88rem;
+}
+
+.branch-face-today-list > p,
+.branch-face-enrolled-list > p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.branch-face-employee-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 0;
+  border-top: 1px solid #f1f5f9;
+}
+
+.branch-face-avatar {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  color: #0f766e;
+  background: #ccfbf1;
+  font-weight: 800;
+}
+
+.branch-face-employee-row > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.branch-face-employee-row strong {
+  overflow: hidden;
+  color: #1e293b;
+  font-size: 0.84rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-face-employee-row small,
+.branch-face-enrolled-date {
+  color: #64748b;
+  font-size: 0.74rem;
+}
+
+.branch-face-status {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #475569;
+  background: #f1f5f9;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.branch-face-status.marked {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.branch-face-scan-button {
+  width: 100%;
+  margin-top: 15px;
+}
+
+.branch-face-enrollment-card {
+  display: grid;
+  gap: 2px;
+}
+
+.branch-face-enroll-controls {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(260px, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.branch-face-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding-bottom: 9px;
+  color: #475569;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.branch-face-consent input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: #0f766e;
+}
+
+.branch-face-enrolled-list h4 span {
+  display: inline-grid;
+  min-width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 999px;
+  color: #0f766e;
+  background: #ccfbf1;
+}
+
+.branch-face-delete-button {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  color: #b91c1c;
+  background: #fef2f2;
+}
+
+.branch-face-delete-button:hover {
+  color: #fff;
+  background: #b91c1c;
+}
+
+.branch-face-attendance .spin {
+  animation: branch-face-spin 1s linear infinite;
+}
+
+@keyframes branch-face-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 900px) {
+  .branch-face-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .branch-face-enroll-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .branch-face-header,
+  .branch-face-mode-panel {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .branch-face-mode-toggle {
+    width: 100%;
+  }
+
+  .branch-face-mode-toggle button {
+    flex: 1;
+  }
+
+  .branch-face-date {
+    min-width: 0;
+  }
+
+  .branch-face-card {
+    padding: 15px;
+  }
+
+  .branch-face-enroll-controls {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .branch-face-enroll-controls > button {
+    width: 100%;
+  }
+
+  .branch-face-enrolled-date {
+    display: none;
   }
 }
