@@ -5596,3 +5596,18 @@ export async function markBranchFacialAttendance(sessionToken, attendanceDate, e
     }
   }
 }
+
+export async function listBranchFacialAttendanceProgress(sessionToken, attendanceDate) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_get_facial_attendance_progress', {
+      p_session_token: sessionToken,
+      p_attendance_date: attendanceDate
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load facial attendance progress.')
+    }
+  }
+}

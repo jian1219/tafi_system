@@ -6,6 +6,7 @@ import {
   getBranchManualAttendanceEnabled,
   getBranchAttendancePeriodControl,
   listBranchAttendance,
+  listBranchFacialAttendanceProgress,
   listBranchFaceEnrollments,
   listBranchFaceTemplates,
   markBranchFacialAttendance,
@@ -26,6 +27,26 @@ const shiftOptions = [
   '11am-4pm | 6pm-9pm',
   '1pm-9pm'
 ]
+
+const nextFacialScanLabels = {
+  IN_SHIFT_1: 'Next: IN for shift 1',
+  OUT_SHIFT_1: 'Next: OUT for shift 1',
+  IN_SHIFT_2: 'Next: IN for shift 2',
+  OUT_SHIFT_2: 'Next: OUT for shift 2',
+  COMPLETE: 'All required scans complete',
+  INVALID: 'Invalid sequence — admin review required',
+  SELECT_SHIFT: 'Shift not selected'
+}
+
+const facialScanResultMessages = {
+  scan_in_recorded: 'IN scan recorded.',
+  scan_in_recorded_late: 'Late IN scan recorded.',
+  half_day: 'OUT scan recorded. Half Day attendance recorded.',
+  present: 'OUT scan recorded. Present attendance recorded.',
+  present_late: 'OUT scan recorded. Present (Late) attendance recorded.',
+  invalid: 'This attendance day is invalid and needs TAFI Admin review.',
+  already_recorded: 'Attendance is already complete for today.'
+}
 
 const attendanceStatusLabels = {
   not_marked: 'Not marked',
@@ -65,6 +86,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
   const [employees, setEmployees] = useState([])
   const [templates, setTemplates] = useState([])
   const [attendanceRecords, setAttendanceRecords] = useState([])
+  const [facialAttendanceProgress, setFacialAttendanceProgress] = useState([])
   const [attendanceMode, setAttendanceMode] = useState(null)
   const [manualAttendanceEnabled, setManualAttendanceEnabled] = useState(true)
   const [isAttendancePeriodLocked, setIsAttendancePeriodLocked] = useState(false)
@@ -95,6 +117,10 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     () => new Map(attendanceRecords.map((record) => [record.employee_code, record.status])),
     [attendanceRecords]
   )
+  const facialProgressByEmployee = useMemo(
+    () => new Map(facialAttendanceProgress.map((progress) => [progress.employee_code, progress])),
+    [facialAttendanceProgress]
+  )
   const todayAttendanceList = (
     <div className="branch-face-today-list">
       <h4>Today’s attendance</h4>
@@ -103,17 +129,27 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
       ) : employees.length === 0 ? (
         <p>No active employees found for this branch.</p>
       ) : employees.map((employee) => {
-        const status = attendanceStatusByEmployee.get(employee.id) ?? 'not_marked'
-        const isRecorded = status !== 'not_marked'
+        const progress = facialProgressByEmployee.get(employee.id)
+        const status = progress?.attendance_status
+          ?? attendanceStatusByEmployee.get(employee.id)
+          ?? 'not_marked'
+        const isInvalid = progress?.is_invalid === true
+        const isRecorded = status !== 'not_marked' && !isInvalid
         return (
           <div className="branch-face-employee-row" key={employee.id}>
             <span className="branch-face-avatar">{employee.name.charAt(0)}</span>
             <div>
               <strong>{employee.name}</strong>
               <small>{employee.id}</small>
+              {progress?.scans_required > 0 && (
+                <small>
+                  {progress.scans_completed}/{progress.scans_required} scans · {nextFacialScanLabels[progress.next_action] ?? ''}
+                </small>
+              )}
+              {progress?.late_minutes > 0 && <small>{progress.late_minutes} minutes late beyond grace</small>}
             </div>
-            <span className={isRecorded ? 'branch-face-status marked' : 'branch-face-status'}>
-              {attendanceStatusLabels[status] ?? 'Not marked'}
+            <span className={`branch-face-status${isInvalid ? ' invalid' : isRecorded ? ' marked' : ''}`}>
+              {isInvalid ? 'Invalid' : attendanceStatusLabels[status] ?? 'Not marked'}
             </span>
           </div>
         )
@@ -126,12 +162,11 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
 
     let isCurrent = true
     const loadAttendancePage = async () => {
-      const [employeeResult, modeResult, manualAccessResult, templateResult, attendanceResult, periodResult] = await Promise.all([
+      const [employeeResult, modeResult, manualAccessResult, templateResult, periodResult] = await Promise.all([
         getBranchEmployees(sessionToken),
         getBranchAttendanceMode(sessionToken, attendanceDate),
         getBranchManualAttendanceEnabled(sessionToken),
         listBranchFaceEnrollments(sessionToken),
-        listBranchAttendance(sessionToken, attendanceDate, attendanceDate),
         getBranchAttendancePeriodControl(sessionToken, attendanceDate)
       ])
       if (!isCurrent) return
@@ -140,7 +175,6 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
         ?? modeResult.error
         ?? manualAccessResult.error
         ?? templateResult.error
-        ?? attendanceResult.error
         ?? periodResult.error
       if (error) {
         setErrorMessage(error.message)
@@ -148,18 +182,54 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
         return
       }
 
+      let resolvedAttendanceMode = modeResult.data ?? 'manual'
+      let tabletModeError = ''
+      let tabletModeStatus = ''
+      if (tabletLayout && resolvedAttendanceMode !== 'facial') {
+        const { error: modeError } = await setBranchAttendanceMode(
+          sessionToken,
+          attendanceDate,
+          'facial'
+        )
+        if (!isCurrent) return
+        if (modeError) {
+          tabletModeError = `Unable to activate automatic facial attendance: ${modeError.message}`
+        } else {
+          resolvedAttendanceMode = 'facial'
+          tabletModeStatus = 'Automatic facial attendance is active for today on this tablet.'
+        }
+      }
+
+      const progressResult = await listBranchFacialAttendanceProgress(sessionToken, attendanceDate)
+      if (!isCurrent) return
+      if (progressResult.error) {
+        setErrorMessage(progressResult.error.message)
+        setIsLoading(false)
+        return
+      }
+
+      const attendanceResult = await listBranchAttendance(sessionToken, attendanceDate, attendanceDate)
+      if (!isCurrent) return
+      if (attendanceResult.error) {
+        setErrorMessage(attendanceResult.error.message)
+        setIsLoading(false)
+        return
+      }
+
       setEmployees(employeeResult.employees)
-      setAttendanceMode(modeResult.data ?? 'manual')
+      setAttendanceMode(resolvedAttendanceMode)
       setManualAttendanceEnabled(manualAccessResult.data === true)
       setTemplates(templateResult.data ?? [])
       setAttendanceRecords(attendanceResult.data ?? [])
+      setFacialAttendanceProgress(progressResult.data ?? [])
       setIsAttendancePeriodLocked(periodResult.data?.is_locked === true)
       setSelectedEmployeeCode((current) =>
         employeeResult.employees.some((employee) => employee.id === current)
           ? current
           : employeeResult.employees[0]?.id ?? ''
       )
-      setErrorMessage('')
+      setErrorMessage(tabletModeError)
+      setStatusMessage(tabletModeStatus)
       setIsLoading(false)
     }
 
@@ -167,7 +237,51 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     return () => {
       isCurrent = false
     }
-  }, [attendanceDate, sessionToken])
+  }, [attendanceDate, sessionToken, tabletLayout])
+
+  useEffect(() => {
+    if (!tabletLayout || !sessionToken) return undefined
+
+    let isCurrent = true
+    let isRefreshing = false
+    const refreshFacialAttendance = async () => {
+      if (isRefreshing) return
+      isRefreshing = true
+      try {
+        const progressResult = await listBranchFacialAttendanceProgress(sessionToken, attendanceDate)
+        if (!isCurrent) return
+        if (progressResult.error) {
+          setErrorMessage(progressResult.error.message)
+          return
+        }
+
+        const attendanceResult = await listBranchAttendance(sessionToken, attendanceDate, attendanceDate)
+        if (!isCurrent) return
+        if (attendanceResult.error) {
+          setErrorMessage(attendanceResult.error.message)
+          return
+        }
+
+        setFacialAttendanceProgress(progressResult.data ?? [])
+        setAttendanceRecords(attendanceResult.data ?? [])
+      } finally {
+        isRefreshing = false
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshFacialAttendance()
+    }
+    const timerId = window.setInterval(refreshFacialAttendance, 30_000)
+    window.addEventListener('focus', refreshFacialAttendance)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      isCurrent = false
+      window.clearInterval(timerId)
+      window.removeEventListener('focus', refreshFacialAttendance)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [attendanceDate, sessionToken, tabletLayout])
 
   useEffect(() => {
     const timerId = window.setInterval(() => {
@@ -319,10 +433,6 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
       setErrorMessage('Start the camera before scanning attendance.')
       return
     }
-    if (!selectedShift) {
-      setErrorMessage('Select the employee shift before scanning attendance.')
-      return
-    }
     if (templates.length === 0) {
       setErrorMessage('No employee faces are enrolled yet. Enroll an employee before scanning.')
       return
@@ -331,6 +441,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     setIsScanning(true)
     setErrorMessage('')
     setStatusMessage('Checking the face on this tablet…')
+    let hasProcessedResult = false
     try {
       const embedding = await readFaceEmbedding(humanRef.current, videoRef.current)
       const { data: faceTemplates, error: templatesError } = await listBranchFaceTemplates(sessionToken)
@@ -349,31 +460,53 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
         return
       }
 
+      const progressBeforeScan = facialProgressByEmployee.get(employee.id)
+      const employeeShift = progressBeforeScan?.shift ?? selectedShift
+      if (!employeeShift) {
+        setStatusMessage('')
+        setErrorMessage(`Select ${employee.name}’s shift before their first scan.`)
+        return
+      }
+
       const { data, error } = await markBranchFacialAttendance(
         sessionToken,
         attendanceDate,
         employee.id,
-        selectedShift
+        employeeShift
       )
       if (error) throw error
+      if (!Object.prototype.hasOwnProperty.call(facialScanResultMessages, data)) {
+        throw new Error('The attendance service returned an unknown scan result.')
+      }
       if (data === 'already_recorded') {
-        setStatusMessage(`${employee.name} already has attendance recorded today. No changes were made.`)
+        setStatusMessage(`${employee.name}: ${facialScanResultMessages[data]}`)
         return
       }
+      hasProcessedResult = true
 
-      setAttendanceRecords((current) => [
-        ...current.filter((record) => record.employee_code !== employee.id),
-        {
-          employee_code: employee.id,
-          attendance_date: attendanceDate,
-          status: 'present',
-          shift: selectedShift,
-          late_minutes: 0
-        }
-      ])
-      setStatusMessage(`Attendance recorded for ${employee.name}.`)
+      const progressResult = await listBranchFacialAttendanceProgress(sessionToken, attendanceDate)
+      if (progressResult.error) {
+        throw new Error(`Shift progress could not refresh: ${progressResult.error.message}`)
+      }
+      const attendanceResult = await listBranchAttendance(sessionToken, attendanceDate, attendanceDate)
+      if (attendanceResult.error) {
+        throw new Error(`Daily attendance could not refresh: ${attendanceResult.error.message}`)
+      }
+
+      setFacialAttendanceProgress(progressResult.data ?? [])
+      setAttendanceRecords(attendanceResult.data ?? [])
+      const progressAfterScan = (progressResult.data ?? []).find(
+        (progress) => progress.employee_code === employee.id
+      )
+      const nextAction = nextFacialScanLabels[progressAfterScan?.next_action]
+      setStatusMessage(
+        `${employee.name}: ${facialScanResultMessages[data]}${nextAction ? ` ${nextAction}.` : ''}`
+      )
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to record facial attendance.')
+      const detail = error instanceof Error ? error.message : 'Unknown error.'
+      setErrorMessage(hasProcessedResult
+        ? `The attendance service processed the result, but the latest state could not be refreshed: ${detail}`
+        : `Unable to record facial attendance: ${detail}`)
       setStatusMessage('')
     } finally {
       setIsScanning(false)
@@ -407,13 +540,65 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     day: 'numeric'
   }).format(new Date(`${attendanceDate}T00:00:00+08:00`))
 
+  const employeeShiftSelector = (
+    <label className="branch-face-field">
+      <span>Employee shift</span>
+      <select
+        value={selectedShift}
+        onChange={(event) => setSelectedShift(event.target.value)}
+        disabled={isLoading || isScanning}
+      >
+        <option value="">Select shift before scanning</option>
+        {shiftOptions.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
+      </select>
+    </label>
+  )
+
+  const cameraActions = (
+    <div className="branch-face-camera-actions">
+      {isCameraReady ? (
+        <button type="button" className="branch-face-secondary-button" onClick={stopCamera}>
+          <CameraOff size={16} /> Stop camera
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="branch-face-primary-button"
+          onClick={startCamera}
+          disabled={isLoading || isLoadingModel}
+        >
+          {isLoadingModel ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
+          {isLoadingModel ? 'Preparing camera and model…' : 'Start tablet camera'}
+        </button>
+      )}
+    </div>
+  )
+
+  const facialAttendanceButton = (
+    <button
+      type="button"
+      className="branch-face-primary-button branch-face-scan-button"
+      onClick={recordFacialAttendance}
+      disabled={
+        isLoading
+        || isScanning
+        || isAttendancePeriodLocked
+        || attendanceMode !== 'facial'
+        || !isCameraReady
+      }
+    >
+      {isScanning ? <LoaderCircle size={17} className="spin" /> : <ScanFace size={17} />}
+      {isScanning ? 'Matching face…' : 'Scan next IN / OUT'}
+    </button>
+  )
+
   return (
     <section className="branch-face-attendance">
       <header className="branch-face-header">
         <div>
           <p className="branch-face-eyebrow">Employee management</p>
           <h2>Automatic Facial Attendance</h2>
-          <p>Use the tablet camera to identify enrolled employees and mark them present for today.</p>
+          <p>Scan the required shift IN and OUT times. Attendance updates only after a complete shift pair.</p>
         </div>
         <div className="branch-face-date">
           <span>Attendance date</span>
@@ -421,33 +606,35 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
         </div>
       </header>
 
-      <div className="branch-face-mode-panel">
-        <div>
-          <h3>Choose attendance method for today</h3>
-          <p>Only one method can be used for today. Automatic mode blocks manual attendance entry.</p>
+      {!tabletLayout && (
+        <div className="branch-face-mode-panel">
+          <div>
+            <h3>Choose attendance method for today</h3>
+            <p>Only one method can be used for today. Automatic mode blocks manual attendance entry.</p>
+          </div>
+          <div className="branch-face-mode-toggle" role="group" aria-label="Attendance method">
+            <button
+              type="button"
+              className={attendanceMode === 'manual' ? 'active' : ''}
+              aria-pressed={attendanceMode === 'manual'}
+              disabled={isLoading || isSavingMode || isAttendancePeriodLocked || !manualAttendanceEnabled}
+              onClick={() => changeAttendanceMode('manual')}
+            >
+              Manual
+            </button>
+            <button
+              type="button"
+              className={attendanceMode === 'facial' ? 'active' : ''}
+              aria-pressed={attendanceMode === 'facial'}
+              disabled={isLoading || isSavingMode || isAttendancePeriodLocked}
+              onClick={() => changeAttendanceMode('facial')}
+            >
+              {isSavingMode ? <LoaderCircle size={16} className="spin" /> : <ScanFace size={16} />}
+              Automatic facial
+            </button>
+          </div>
         </div>
-        <div className="branch-face-mode-toggle" role="group" aria-label="Attendance method">
-          <button
-            type="button"
-            className={attendanceMode === 'manual' ? 'active' : ''}
-            aria-pressed={attendanceMode === 'manual'}
-            disabled={isLoading || isSavingMode || isAttendancePeriodLocked || !manualAttendanceEnabled}
-            onClick={() => changeAttendanceMode('manual')}
-          >
-            Manual
-          </button>
-          <button
-            type="button"
-            className={attendanceMode === 'facial' ? 'active' : ''}
-            aria-pressed={attendanceMode === 'facial'}
-            disabled={isLoading || isSavingMode || isAttendancePeriodLocked}
-            onClick={() => changeAttendanceMode('facial')}
-          >
-            {isSavingMode ? <LoaderCircle size={16} className="spin" /> : <ScanFace size={16} />}
-            Automatic facial
-          </button>
-        </div>
-      </div>
+      )}
 
       {isAttendancePeriodLocked && (
         <p className="branch-face-message error" role="status">
@@ -470,6 +657,19 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
               <h3>Tablet camera</h3>
               <p>Use a well-lit area and keep one employee in the frame.</p>
             </div>
+            {tabletLayout && (
+              <button
+                type="button"
+                className="branch-face-today-toggle"
+                aria-label={isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
+                aria-expanded={isTodayAttendanceVisible}
+                aria-controls="branch-face-today-panel"
+                title={isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
+                onClick={() => setIsTodayAttendanceVisible((visible) => !visible)}
+              >
+                {isTodayAttendanceVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+              </button>
+            )}
           </div>
           <div className="branch-face-camera">
             <video
@@ -487,79 +687,36 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
               </div>
             )}
           </div>
-          <div className="branch-face-camera-actions">
-            {isCameraReady ? (
-              <button type="button" className="branch-face-secondary-button" onClick={stopCamera}>
-                <CameraOff size={16} /> Stop camera
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="branch-face-primary-button"
-                onClick={startCamera}
-                disabled={isLoading || isLoadingModel}
-              >
-                {isLoadingModel ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
-                {isLoadingModel ? 'Preparing camera and model…' : 'Start tablet camera'}
-              </button>
-            )}
-          </div>
+          {!tabletLayout && cameraActions}
           <p className="branch-face-privacy-note">
             Face matching runs in the browser on this tablet. Enrollment photos are not saved or uploaded; active branch face templates are loaded into tablet memory for matching, while stored templates remain branch-protected in the database. The model files are downloaded from the CDN.
           </p>
           <p className="branch-face-privacy-note">
             Supervise the tablet. This face match does not guarantee liveness or prevent someone from presenting a photo to the camera.
           </p>
+          {tabletLayout && (
+            <>
+              {employeeShiftSelector}
+              {cameraActions}
+              {facialAttendanceButton}
+            </>
+          )}
         </section>
 
-        <section className={`branch-face-card${tabletLayout ? ' branch-face-record-card' : ''}`}>
-          <div className="branch-face-card-heading">
-            <div className="branch-face-card-icon"><ScanFace size={19} /></div>
-            <div>
-              <h3>Record attendance</h3>
-              <p>Successful matches mark the employee Present once for today.</p>
+        {!tabletLayout && (
+          <section className="branch-face-card branch-face-record-card">
+            <div className="branch-face-card-heading">
+              <div className="branch-face-card-icon"><ScanFace size={19} /></div>
+              <div>
+                <h3>Record attendance</h3>
+                <p>Successful matches record the employee’s next required shift scan.</p>
+              </div>
             </div>
-            {tabletLayout && (
-              <button
-                type="button"
-                className="branch-face-today-toggle"
-                aria-expanded={isTodayAttendanceVisible}
-                aria-controls="branch-face-today-panel"
-                onClick={() => setIsTodayAttendanceVisible((visible) => !visible)}
-              >
-                {isTodayAttendanceVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-                {isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
-              </button>
-            )}
-          </div>
-          <label className="branch-face-field">
-            <span>Employee shift</span>
-            <select
-              value={selectedShift}
-              onChange={(event) => setSelectedShift(event.target.value)}
-              disabled={isLoading || isScanning}
-            >
-              <option value="">Select shift before scanning</option>
-              {shiftOptions.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
-            </select>
-          </label>
-          {!tabletLayout && todayAttendanceList}
-          <button
-            type="button"
-            className="branch-face-primary-button branch-face-scan-button"
-            onClick={recordFacialAttendance}
-            disabled={
-              isLoading
-              || isScanning
-              || isAttendancePeriodLocked
-              || attendanceMode !== 'facial'
-              || !isCameraReady
-            }
-          >
-            {isScanning ? <LoaderCircle size={17} className="spin" /> : <ScanFace size={17} />}
-            {isScanning ? 'Matching face…' : 'Scan and mark present'}
-          </button>
-        </section>
+            {employeeShiftSelector}
+            {todayAttendanceList}
+            {facialAttendanceButton}
+          </section>
+        )}
         {tabletLayout && (
           <aside
             className="branch-face-card branch-face-today-panel"
@@ -571,83 +728,85 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
         )}
       </div>
 
-      <section className="branch-face-card branch-face-enrollment-card">
-        <div className="branch-face-card-heading">
-          <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
-          <div>
-            <h3>Admin-assisted face enrollment</h3>
-            <p>Verify the employee’s identity and obtain consent before capturing three samples.</p>
+      {!tabletLayout && (
+        <section className="branch-face-card branch-face-enrollment-card">
+          <div className="branch-face-card-heading">
+            <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
+            <div>
+              <h3>Admin-assisted face enrollment</h3>
+              <p>Verify the employee’s identity and obtain consent before capturing three samples.</p>
+            </div>
           </div>
-        </div>
-        <div className="branch-face-enroll-controls">
-          <label className="branch-face-field">
-            <span>Employee</span>
-            <select
-              value={selectedEmployeeCode}
-              onChange={(event) => setSelectedEmployeeCode(event.target.value)}
-              disabled={isLoading || isEnrolling}
+          <div className="branch-face-enroll-controls">
+            <label className="branch-face-field">
+              <span>Employee</span>
+              <select
+                value={selectedEmployeeCode}
+                onChange={(event) => setSelectedEmployeeCode(event.target.value)}
+                disabled={isLoading || isEnrolling}
+              >
+                <option value="">Select an employee</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.name} · {employee.id}{enrolledEmployeeCodes.has(employee.id) ? ' (face enrolled)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="branch-face-consent">
+              <input
+                type="checkbox"
+                checked={hasEmployeeConsent}
+                onChange={(event) => setHasEmployeeConsent(event.target.checked)}
+              />
+              <span>I verified this employee’s identity and they agreed to enroll a face template for attendance.</span>
+            </label>
+            <button
+              type="button"
+              className="branch-face-primary-button"
+              onClick={enrollSelectedEmployee}
+              disabled={isLoading || isEnrolling || !isCameraReady || !selectedEmployeeCode || !hasEmployeeConsent}
             >
-              <option value="">Select an employee</option>
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.name} · {employee.id}{enrolledEmployeeCodes.has(employee.id) ? ' (face enrolled)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="branch-face-consent">
-            <input
-              type="checkbox"
-              checked={hasEmployeeConsent}
-              onChange={(event) => setHasEmployeeConsent(event.target.checked)}
-            />
-            <span>I verified this employee’s identity and they agreed to enroll a face template for attendance.</span>
-          </label>
-          <button
-            type="button"
-            className="branch-face-primary-button"
-            onClick={enrollSelectedEmployee}
-            disabled={isLoading || isEnrolling || !isCameraReady || !selectedEmployeeCode || !hasEmployeeConsent}
-          >
-            {isEnrolling ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
-            {isEnrolling ? 'Enrolling face…' : 'Capture and enroll'}
-          </button>
-        </div>
+              {isEnrolling ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
+              {isEnrolling ? 'Enrolling face…' : 'Capture and enroll'}
+            </button>
+          </div>
 
-        <div className="branch-face-enrolled-list">
-          <h4>Enrolled employees <span>{templates.length}</span></h4>
-          {isLoading ? (
-            <p>Loading enrolled employees…</p>
-          ) : templates.length === 0 ? (
-            <p>No employees have enrolled a face template yet.</p>
-          ) : templates.map((template) => {
-            const employee = employeeByCode.get(template.employee_code)
-            return (
-              <div className="branch-face-employee-row" key={template.employee_code}>
-                <span className="branch-face-avatar">{employee?.name?.charAt(0) ?? '?'}</span>
-                <div>
-                  <strong>{employee?.name ?? template.employee_code}</strong>
-                  <small>{template.employee_code}</small>
+          <div className="branch-face-enrolled-list">
+            <h4>Enrolled employees <span>{templates.length}</span></h4>
+            {isLoading ? (
+              <p>Loading enrolled employees…</p>
+            ) : templates.length === 0 ? (
+              <p>No employees have enrolled a face template yet.</p>
+            ) : templates.map((template) => {
+              const employee = employeeByCode.get(template.employee_code)
+              return (
+                <div className="branch-face-employee-row" key={template.employee_code}>
+                  <span className="branch-face-avatar">{employee?.name?.charAt(0) ?? '?'}</span>
+                  <div>
+                    <strong>{employee?.name ?? template.employee_code}</strong>
+                    <small>{template.employee_code}</small>
+                  </div>
+                  <span className="branch-face-enrolled-date">
+                    Enrolled {new Date(template.enrolled_at).toLocaleDateString()}
+                  </span>
+                  <button
+                    type="button"
+                    className="branch-face-delete-button"
+                    aria-label={`Remove face enrollment for ${employee?.name ?? template.employee_code}`}
+                    onClick={() => removeEnrollment(template)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
-                <span className="branch-face-enrolled-date">
-                  Enrolled {new Date(template.enrolled_at).toLocaleDateString()}
-                </span>
-                <button
-                  type="button"
-                  className="branch-face-delete-button"
-                  aria-label={`Remove face enrollment for ${employee?.name ?? template.employee_code}`}
-                  onClick={() => removeEnrollment(template)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            )
-          })}
-        </div>
-        <p className="branch-face-privacy-note">
-          Face templates are sensitive biometric data. Enroll only with the employee’s permission. Removing an enrollment deletes the template but does not delete attendance history.
-        </p>
-      </section>
+              )
+            })}
+          </div>
+          <p className="branch-face-privacy-note">
+            Face templates are sensitive biometric data. Enroll only with the employee’s permission. Removing an enrollment deletes the template but does not delete attendance history.
+          </p>
+        </section>
+      )}
     </section>
   )
 }
