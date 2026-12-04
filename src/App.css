@@ -14103,6 +14103,72 @@ fieldset.employee-emergency-contact-box {
   align-items: start;
 }
 
+.branch-face-grid-tablet {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.branch-face-grid-tablet.has-today-attendance {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(280px, 0.85fr);
+}
+
+.branch-face-grid-tablet .branch-face-camera-card {
+  grid-column: 1;
+}
+
+.branch-face-grid-tablet .branch-face-record-card {
+  grid-column: 2;
+}
+
+.branch-face-grid-tablet .branch-face-today-panel {
+  position: sticky;
+  top: 16px;
+  grid-column: 3;
+  grid-row: 1;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.branch-face-grid-tablet .branch-face-today-panel[hidden] {
+  display: none;
+}
+
+.branch-face-grid-tablet.has-today-attendance .branch-face-camera-card {
+  grid-column: 1;
+}
+
+.branch-face-grid-tablet.has-today-attendance .branch-face-record-card {
+  grid-column: 2;
+}
+
+.branch-face-record-card .branch-face-card-heading > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.branch-face-today-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  margin-left: auto;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.branch-face-today-toggle:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
 .branch-face-card {
   min-width: 0;
   padding: 20px;
@@ -14375,6 +14441,29 @@ fieldset.employee-emergency-contact-box {
     grid-template-columns: 1fr;
   }
 
+  .branch-face-grid-tablet,
+  .branch-face-grid-tablet.has-today-attendance {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  }
+
+  .branch-face-grid-tablet .branch-face-camera-card,
+  .branch-face-grid-tablet .branch-face-record-card {
+    grid-column: 1;
+  }
+
+  .branch-face-grid-tablet .branch-face-record-card {
+    grid-row: 2;
+  }
+
+  .branch-face-grid-tablet .branch-face-today-panel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .branch-face-grid-tablet:not(.has-today-attendance) {
+    grid-template-columns: 1fr;
+  }
+
   .branch-face-enroll-controls {
     grid-template-columns: 1fr 1fr;
   }
@@ -14401,6 +14490,27 @@ fieldset.employee-emergency-contact-box {
 
   .branch-face-card {
     padding: 15px;
+  }
+
+  .branch-face-grid-tablet,
+  .branch-face-grid-tablet.has-today-attendance {
+    grid-template-columns: 1fr;
+  }
+
+  .branch-face-grid-tablet .branch-face-camera-card,
+  .branch-face-grid-tablet .branch-face-record-card,
+  .branch-face-grid-tablet .branch-face-today-panel {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .branch-face-grid-tablet .branch-face-today-panel {
+    position: static;
+    max-height: none;
+  }
+
+  .branch-face-record-card .branch-face-card-heading {
+    flex-wrap: wrap;
   }
 
   .branch-face-enroll-controls {

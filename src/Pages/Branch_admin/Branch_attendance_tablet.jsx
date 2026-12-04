@@ -53,7 +53,7 @@ export default function BranchAttendanceTablet() {
           Sign out
         </button>
       </header>
-      <BranchAutomaticFacialAttendance branchAdmin={branchAdmin} />
+      <BranchAutomaticFacialAttendance branchAdmin={branchAdmin} tabletLayout />
     </main>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, CameraOff, CheckCircle2, LoaderCircle, ScanFace, Trash2 } from 'lucide-react'
+import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, ScanFace, Trash2 } from 'lucide-react'
 import {
   deleteBranchFaceTemplate,
   getBranchAttendanceMode,
@@ -55,7 +55,7 @@ function getManilaDateKey() {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
+export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLayout = false }) {
   const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [attendanceDate, setAttendanceDate] = useState(getManilaDateKey)
@@ -74,6 +74,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
   const [isLoading, setIsLoading] = useState(Boolean(sessionToken))
   const [isLoadingModel, setIsLoadingModel] = useState(false)
   const [isCameraReady, setIsCameraReady] = useState(false)
+  const [isTodayAttendanceVisible, setIsTodayAttendanceVisible] = useState(false)
   const [isSavingMode, setIsSavingMode] = useState(false)
   const [isEnrolling, setIsEnrolling] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
@@ -93,6 +94,31 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
   const attendanceStatusByEmployee = useMemo(
     () => new Map(attendanceRecords.map((record) => [record.employee_code, record.status])),
     [attendanceRecords]
+  )
+  const todayAttendanceList = (
+    <div className="branch-face-today-list">
+      <h4>Today’s attendance</h4>
+      {isLoading ? (
+        <p>Loading attendance…</p>
+      ) : employees.length === 0 ? (
+        <p>No active employees found for this branch.</p>
+      ) : employees.map((employee) => {
+        const status = attendanceStatusByEmployee.get(employee.id) ?? 'not_marked'
+        const isRecorded = status !== 'not_marked'
+        return (
+          <div className="branch-face-employee-row" key={employee.id}>
+            <span className="branch-face-avatar">{employee.name.charAt(0)}</span>
+            <div>
+              <strong>{employee.name}</strong>
+              <small>{employee.id}</small>
+            </div>
+            <span className={isRecorded ? 'branch-face-status marked' : 'branch-face-status'}>
+              {attendanceStatusLabels[status] ?? 'Not marked'}
+            </span>
+          </div>
+        )
+      })}
+    </div>
   )
 
   useEffect(() => {
@@ -436,8 +462,8 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
       {errorMessage && <p className="branch-face-message error" role="alert">{errorMessage}</p>}
       {statusMessage && <p className="branch-face-message success" role="status">{statusMessage}</p>}
 
-      <div className="branch-face-grid">
-        <section className="branch-face-card">
+      <div className={`branch-face-grid${tabletLayout ? ` branch-face-grid-tablet${isTodayAttendanceVisible ? ' has-today-attendance' : ''}` : ''}`}>
+        <section className={`branch-face-card${tabletLayout ? ' branch-face-camera-card' : ''}`}>
           <div className="branch-face-card-heading">
             <div className="branch-face-card-icon"><Camera size={19} /></div>
             <div>
@@ -486,13 +512,25 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
           </p>
         </section>
 
-        <section className="branch-face-card">
+        <section className={`branch-face-card${tabletLayout ? ' branch-face-record-card' : ''}`}>
           <div className="branch-face-card-heading">
             <div className="branch-face-card-icon"><ScanFace size={19} /></div>
             <div>
               <h3>Record attendance</h3>
               <p>Successful matches mark the employee Present once for today.</p>
             </div>
+            {tabletLayout && (
+              <button
+                type="button"
+                className="branch-face-today-toggle"
+                aria-expanded={isTodayAttendanceVisible}
+                aria-controls="branch-face-today-panel"
+                onClick={() => setIsTodayAttendanceVisible((visible) => !visible)}
+              >
+                {isTodayAttendanceVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                {isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
+              </button>
+            )}
           </div>
           <label className="branch-face-field">
             <span>Employee shift</span>
@@ -505,29 +543,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
               {shiftOptions.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
             </select>
           </label>
-          <div className="branch-face-today-list">
-            <h4>Today’s attendance</h4>
-            {isLoading ? (
-              <p>Loading attendance…</p>
-            ) : employees.length === 0 ? (
-              <p>No active employees found for this branch.</p>
-            ) : employees.map((employee) => {
-              const status = attendanceStatusByEmployee.get(employee.id) ?? 'not_marked'
-              const isRecorded = status !== 'not_marked'
-              return (
-                <div className="branch-face-employee-row" key={employee.id}>
-                  <span className="branch-face-avatar">{employee.name.charAt(0)}</span>
-                  <div>
-                    <strong>{employee.name}</strong>
-                    <small>{employee.id}</small>
-                  </div>
-                  <span className={isRecorded ? 'branch-face-status marked' : 'branch-face-status'}>
-                    {attendanceStatusLabels[status] ?? 'Not marked'}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+          {!tabletLayout && todayAttendanceList}
           <button
             type="button"
             className="branch-face-primary-button branch-face-scan-button"
@@ -544,6 +560,15 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin }) {
             {isScanning ? 'Matching face…' : 'Scan and mark present'}
           </button>
         </section>
+        {tabletLayout && (
+          <aside
+            className="branch-face-card branch-face-today-panel"
+            id="branch-face-today-panel"
+            hidden={!isTodayAttendanceVisible}
+          >
+            {todayAttendanceList}
+          </aside>
+        )}
       </div>
 
       <section className="branch-face-card branch-face-enrollment-card">
