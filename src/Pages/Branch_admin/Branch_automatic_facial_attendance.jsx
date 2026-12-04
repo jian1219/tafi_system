@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, ScanFace, Trash2 } from 'lucide-react'
+import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, ScanFace, Send, Trash2 } from 'lucide-react'
 import {
+  cancelBranchFacialEnrollmentRequest,
+  claimBranchFacialEnrollmentRequest,
+  createBranchFacialEnrollmentRequest,
   deleteBranchFaceTemplate,
   getBranchAttendanceMode,
   getBranchManualAttendanceEnabled,
@@ -11,6 +14,7 @@ import {
   listBranchFaceTemplates,
   markBranchFacialAttendance,
   saveBranchFaceTemplate,
+  saveBranchFaceTemplateForTabletRequest,
   setBranchAttendanceMode
 } from '../../lib/supabase'
 import { useConfirm } from '../../lib/ConfirmationContext'
@@ -99,7 +103,11 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
   const [isTodayAttendanceVisible, setIsTodayAttendanceVisible] = useState(false)
   const [isSavingMode, setIsSavingMode] = useState(false)
   const [isEnrolling, setIsEnrolling] = useState(false)
+  const [isRequestingTabletEnrollment, setIsRequestingTabletEnrollment] = useState(false)
+  const [isCancellingTabletEnrollment, setIsCancellingTabletEnrollment] = useState(false)
+  const [tabletEnrollmentRequest, setTabletEnrollmentRequest] = useState(null)
   const [isScanning, setIsScanning] = useState(false)
+  const tabletEnrollmentRequestId = tabletEnrollmentRequest?.request_id
   const [errorMessage, setErrorMessage] = useState(() => sessionToken
     ? ''
     : 'Your Branch Admin session is missing. Please sign in again.')
@@ -284,6 +292,53 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
   }, [attendanceDate, sessionToken, tabletLayout])
 
   useEffect(() => {
+    if (!tabletLayout || !sessionToken) return undefined
+
+    let isCurrent = true
+    let isPolling = false
+    const pollEnrollmentRequest = async () => {
+      if (isPolling) return
+      isPolling = true
+      try {
+        const result = await claimBranchFacialEnrollmentRequest(sessionToken)
+        if (!isCurrent) return
+        if (result.error) {
+          setErrorMessage(`Unable to check for tablet enrollment requests: ${result.error.message}`)
+          return
+        }
+
+        setErrorMessage((current) => current.startsWith('Unable to check for tablet enrollment requests:') ? '' : current)
+        const request = result.data?.[0]
+        if (request) {
+          setTabletEnrollmentRequest(request)
+          setSelectedEmployeeCode(request.employee_code)
+          setStatusMessage('')
+        } else if (tabletEnrollmentRequestId && !isEnrolling && !isCancellingTabletEnrollment) {
+          setTabletEnrollmentRequest(null)
+          setStatusMessage('The tablet enrollment request expired or was closed. Ask the Branch Admin to send it again.')
+        }
+      } finally {
+        isPolling = false
+      }
+    }
+
+    pollEnrollmentRequest()
+    const timerId = window.setInterval(pollEnrollmentRequest, 5_000)
+    window.addEventListener('focus', pollEnrollmentRequest)
+    return () => {
+      isCurrent = false
+      window.clearInterval(timerId)
+      window.removeEventListener('focus', pollEnrollmentRequest)
+    }
+  }, [
+    isCancellingTabletEnrollment,
+    isEnrolling,
+    sessionToken,
+    tabletEnrollmentRequestId,
+    tabletLayout
+  ])
+
+  useEffect(() => {
     const timerId = window.setInterval(() => {
       const currentDate = getManilaDateKey()
       if (currentDate !== attendanceDate) {
@@ -369,6 +424,55 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     setIsSavingMode(false)
   }
 
+  const captureFaceTemplateEmbedding = async () => {
+    if (!isCameraReady || !videoRef.current || !humanRef.current) {
+      throw new Error('Start the camera before enrolling an employee.')
+    }
+
+    const embeddings = []
+    const capturePrompts = [
+      'Capture 1 of 3: look straight at the camera…',
+      'Capture 2 of 3: turn slightly to the left…',
+      'Capture 3 of 3: turn slightly to the right…'
+    ]
+    for (let index = 0; index < 3; index += 1) {
+      if (index > 0) await new Promise((resolve) => window.setTimeout(resolve, 600))
+      setStatusMessage(capturePrompts[index])
+      embeddings.push(await readFaceEmbedding(humanRef.current, videoRef.current))
+    }
+    return combineFaceEmbeddings(embeddings)
+  }
+
+  const requestTabletEnrollment = async () => {
+    if (!selectedEmployeeCode) {
+      setErrorMessage('Select an employee to enroll.')
+      return
+    }
+    if (!hasEmployeeConsent) {
+      setErrorMessage('Confirm that the employee has agreed to facial enrollment before continuing.')
+      return
+    }
+
+    setIsRequestingTabletEnrollment(true)
+    setErrorMessage('')
+    setStatusMessage('')
+    try {
+      const { data, error } = await createBranchFacialEnrollmentRequest(
+        sessionToken,
+        selectedEmployeeCode,
+        true
+      )
+      if (error) throw error
+      if (!data) throw new Error('The tablet enrollment request was not created.')
+      setHasEmployeeConsent(false)
+      setStatusMessage(`Enrollment request sent for ${employeeByCode.get(selectedEmployeeCode)?.name ?? 'the employee'}. Complete capture on the attendance tablet.`)
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to request tablet face enrollment.')
+    } finally {
+      setIsRequestingTabletEnrollment(false)
+    }
+  }
+
   const enrollSelectedEmployee = async () => {
     if (!isCameraReady || !videoRef.current || !humanRef.current) {
       setErrorMessage('Start the camera before enrolling an employee.')
@@ -387,18 +491,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     setErrorMessage('')
     setStatusMessage('Capture 1 of 3: look straight at the camera…')
     try {
-      const embeddings = []
-      const capturePrompts = [
-        'Capture 1 of 3: look straight at the camera…',
-        'Capture 2 of 3: turn slightly to the left…',
-        'Capture 3 of 3: turn slightly to the right…'
-      ]
-      for (let index = 0; index < 3; index += 1) {
-        if (index > 0) await new Promise((resolve) => window.setTimeout(resolve, 600))
-        setStatusMessage(capturePrompts[index])
-        embeddings.push(await readFaceEmbedding(humanRef.current, videoRef.current))
-      }
-      const embedding = combineFaceEmbeddings(embeddings)
+      const embedding = await captureFaceTemplateEmbedding()
       const { error } = await saveBranchFaceTemplate(
         sessionToken,
         selectedEmployeeCode,
@@ -417,6 +510,63 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
       setStatusMessage('')
     } finally {
       setIsEnrolling(false)
+    }
+  }
+
+  const captureTabletEnrollment = async () => {
+    if (!tabletEnrollmentRequest || isEnrolling) return
+
+    setIsEnrolling(true)
+    setErrorMessage('')
+    setStatusMessage('Preparing face enrollment capture…')
+    let templateSaved = false
+    try {
+      const embedding = await captureFaceTemplateEmbedding()
+      const { error } = await saveBranchFaceTemplateForTabletRequest(
+        sessionToken,
+        tabletEnrollmentRequest.request_id,
+        embedding,
+        true
+      )
+      if (error) throw error
+
+      templateSaved = true
+      setTabletEnrollmentRequest(null)
+      setHasEmployeeConsent(false)
+      setStatusMessage(`Face enrollment saved for ${tabletEnrollmentRequest.employee_name}. No camera images were stored.`)
+
+      const { data, error: templatesError } = await listBranchFaceEnrollments(sessionToken)
+      if (templatesError) throw templatesError
+      setTemplates(data ?? [])
+    } catch (error) {
+      setErrorMessage(error instanceof Error
+        ? templateSaved
+          ? `Face enrollment was saved, but the enrolled list could not be refreshed: ${error.message}`
+          : error.message
+        : 'Unable to complete tablet face enrollment.')
+      if (!templateSaved) setStatusMessage('')
+    } finally {
+      setIsEnrolling(false)
+    }
+  }
+
+  const cancelTabletEnrollment = async () => {
+    if (!tabletEnrollmentRequest || isCancellingTabletEnrollment) return
+    setIsCancellingTabletEnrollment(true)
+    setErrorMessage('')
+    try {
+      const { data, error } = await cancelBranchFacialEnrollmentRequest(
+        sessionToken,
+        tabletEnrollmentRequest.request_id
+      )
+      if (error) throw error
+      if (data !== true) throw new Error('This enrollment request is no longer active.')
+      setTabletEnrollmentRequest(null)
+      setStatusMessage('Tablet face enrollment was cancelled.')
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Unable to cancel tablet face enrollment.')
+    } finally {
+      setIsCancellingTabletEnrollment(false)
     }
   }
 
@@ -641,7 +791,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
           This attendance period is locked. Contact TAFI Admin to request an unlock before changing the method or recording attendance.
         </p>
       )}
-      {!manualAttendanceEnabled && (
+      {!tabletLayout && !manualAttendanceEnabled && (
         <p className="branch-face-message error" role="status">
           TAFI Admin has disabled manual attendance for this branch. Ask TAFI Admin to enable it if the branch needs to use manual entry.
         </p>
@@ -745,7 +895,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
               <select
                 value={selectedEmployeeCode}
                 onChange={(event) => setSelectedEmployeeCode(event.target.value)}
-                disabled={isLoading || isEnrolling}
+                disabled={isLoading || isEnrolling || isRequestingTabletEnrollment}
               >
                 <option value="">Select an employee</option>
                 {employees.map((employee) => (
@@ -767,10 +917,19 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
               type="button"
               className="branch-face-primary-button"
               onClick={enrollSelectedEmployee}
-              disabled={isLoading || isEnrolling || !isCameraReady || !selectedEmployeeCode || !hasEmployeeConsent}
+              disabled={isLoading || isEnrolling || isRequestingTabletEnrollment || !isCameraReady || !selectedEmployeeCode || !hasEmployeeConsent}
             >
               {isEnrolling ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
               {isEnrolling ? 'Enrolling face…' : 'Capture and enroll'}
+            </button>
+            <button
+              type="button"
+              className="branch-face-secondary-button"
+              onClick={requestTabletEnrollment}
+              disabled={isLoading || isEnrolling || isRequestingTabletEnrollment || !selectedEmployeeCode || !hasEmployeeConsent}
+            >
+              {isRequestingTabletEnrollment ? <LoaderCircle size={17} className="spin" /> : <Send size={17} />}
+              {isRequestingTabletEnrollment ? 'Sending request…' : 'Capture and enroll on tablet'}
             </button>
           </div>
 
@@ -808,6 +967,60 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
             Face templates are sensitive biometric data. Enroll only with the employee’s permission. Removing an enrollment deletes the template but does not delete attendance history.
           </p>
         </section>
+      )}
+
+      {tabletLayout && tabletEnrollmentRequest && (
+        <div className="branch-tablet-enrollment-overlay">
+          <section
+            className="branch-tablet-enrollment-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="branch-tablet-enrollment-title"
+            aria-describedby="branch-tablet-enrollment-description"
+          >
+            <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
+            <p className="branch-face-eyebrow">Branch Admin request</p>
+            <h2 id="branch-tablet-enrollment-title">Enroll employee face</h2>
+            <p className="branch-tablet-enrollment-employee">{tabletEnrollmentRequest.employee_name}</p>
+            <p className="branch-tablet-enrollment-code">{tabletEnrollmentRequest.employee_code}</p>
+            <p id="branch-tablet-enrollment-description">
+              Verify the employee is present and has agreed to face enrollment. Keep their face centered for the three guided captures.
+            </p>
+            <div className="branch-tablet-enrollment-actions">
+              {isCameraReady ? (
+                <button
+                  type="button"
+                  className="branch-face-primary-button"
+                  onClick={captureTabletEnrollment}
+                  disabled={isEnrolling || isCancellingTabletEnrollment}
+                >
+                  {isEnrolling ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
+                  {isEnrolling ? 'Capturing face…' : 'Capture and enroll'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="branch-face-primary-button"
+                  onClick={startCamera}
+                  disabled={isLoadingModel || isCancellingTabletEnrollment}
+                >
+                  {isLoadingModel ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
+                  {isLoadingModel ? 'Starting camera…' : 'Start camera'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="branch-face-secondary-button"
+                onClick={cancelTabletEnrollment}
+                disabled={isEnrolling || isCancellingTabletEnrollment}
+              >
+                {isCancellingTabletEnrollment ? <LoaderCircle size={17} className="spin" /> : null}
+                {isCancellingTabletEnrollment ? 'Cancelling…' : 'Cancel enrollment'}
+              </button>
+            </div>
+            {isEnrolling && <p className="branch-tablet-enrollment-progress" role="status">{statusMessage}</p>}
+          </section>
+        </div>
       )}
     </section>
   )

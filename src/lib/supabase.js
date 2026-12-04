@@ -5565,6 +5565,68 @@ export async function saveBranchFaceTemplate(sessionToken, employeeCode, embeddi
   }
 }
 
+export async function createBranchFacialEnrollmentRequest(sessionToken, employeeCode, consent) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_create_facial_enrollment_request', {
+      p_session_token: sessionToken,
+      p_employee_code: employeeCode,
+      p_consent: consent
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to request tablet face enrollment.')
+    }
+  }
+}
+
+export async function claimBranchFacialEnrollmentRequest(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_poll_facial_enrollment_request', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to check for tablet face enrollment requests.')
+    }
+  }
+}
+
+export async function cancelBranchFacialEnrollmentRequest(sessionToken, requestId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_cancel_facial_enrollment_request', {
+      p_session_token: sessionToken,
+      p_request_id: requestId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to cancel tablet face enrollment.')
+    }
+  }
+}
+
+export async function saveBranchFaceTemplateForTabletRequest(sessionToken, requestId, embedding, consent) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_save_face_template_for_request', {
+      p_session_token: sessionToken,
+      p_request_id: requestId,
+      p_embedding: embedding,
+      p_consent: consent
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to save the tablet face enrollment.')
+    }
+  }
+}
+
 export async function deleteBranchFaceTemplate(sessionToken, employeeCode) {
   try {
     const supabaseClient = await getSupabaseClient()
