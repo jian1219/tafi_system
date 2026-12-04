@@ -671,19 +671,28 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
               </button>
             )}
           </div>
-          <div className="branch-face-camera">
-            <video
-              ref={videoRef}
-              className={isCameraReady ? '' : 'is-hidden'}
-              autoPlay
-              muted
-              playsInline
-              aria-label="Tablet camera preview"
-            />
-            {!isCameraReady && (
-              <div className="branch-face-camera-placeholder">
-                <CameraOff size={32} />
-                <span>Camera is off</span>
+          <div className={tabletLayout ? 'branch-face-tablet-camera-layout' : undefined}>
+            <div className="branch-face-camera">
+              <video
+                ref={videoRef}
+                className={isCameraReady ? '' : 'is-hidden'}
+                autoPlay
+                muted
+                playsInline
+                aria-label="Tablet camera preview"
+              />
+              {!isCameraReady && (
+                <div className="branch-face-camera-placeholder">
+                  <CameraOff size={32} />
+                  <span>Camera is off</span>
+                </div>
+              )}
+            </div>
+            {tabletLayout && (
+              <div className="branch-face-tablet-controls">
+                {employeeShiftSelector}
+                {cameraActions}
+                {facialAttendanceButton}
               </div>
             )}
           </div>
@@ -694,13 +703,6 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
           <p className="branch-face-privacy-note">
             Supervise the tablet. This face match does not guarantee liveness or prevent someone from presenting a photo to the camera.
           </p>
-          {tabletLayout && (
-            <>
-              {employeeShiftSelector}
-              {cameraActions}
-              {facialAttendanceButton}
-            </>
-          )}
         </section>
 
         {!tabletLayout && (

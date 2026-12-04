@@ -14242,6 +14242,37 @@ fieldset.employee-emergency-contact-box {
   margin-top: 13px;
 }
 
+.branch-face-tablet-camera-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(220px, 3fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.branch-face-tablet-controls {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.branch-face-tablet-controls .branch-face-field,
+.branch-face-tablet-controls .branch-face-camera-actions {
+  margin: 0;
+}
+
+.branch-face-tablet-controls .branch-face-primary-button,
+.branch-face-tablet-controls .branch-face-secondary-button {
+  width: 100%;
+  justify-content: center;
+  padding-right: 8px;
+  padding-left: 8px;
+  font-size: 0.8rem;
+}
+
+.branch-face-tablet-controls .branch-face-scan-button {
+  margin-top: 0;
+}
+
 .branch-face-primary-button,
 .branch-face-secondary-button {
   min-height: 42px;
@@ -14530,6 +14561,10 @@ fieldset.employee-emergency-contact-box {
   .branch-face-enroll-controls {
     grid-template-columns: 1fr;
     gap: 8px;
+  }
+
+  .branch-face-tablet-camera-layout {
+    grid-template-columns: 1fr;
   }
 
   .branch-face-enroll-controls > button {
