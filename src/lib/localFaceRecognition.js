@@ -4,17 +4,30 @@ const HUMAN_MODEL_BASE_PATH = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${
 
 let humanPromise
 
+function getHumanConstructor() {
+  const humanGlobal = window.Human
+  if (typeof humanGlobal === 'function') return humanGlobal
+  if (typeof humanGlobal?.Human === 'function') return humanGlobal.Human
+  if (typeof humanGlobal?.default === 'function') return humanGlobal.default
+  return null
+}
+
 function loadHumanScript() {
-  if (typeof window.Human === 'function') return Promise.resolve(window.Human)
+  const loadedConstructor = getHumanConstructor()
+  if (loadedConstructor) return Promise.resolve(loadedConstructor)
 
   return new Promise((resolve, reject) => {
     const existingScript = document.querySelector('script[data-human-face-model]')
     if (existingScript) {
       if (existingScript.dataset.humanFaceLoaded === 'true') {
-        reject(new Error('The face model library loaded but did not initialize. Refresh the page and try again.'))
+        reject(new Error('The face model script loaded, but its constructor is unavailable. Refresh the page and try again.'))
         return
       }
-      existingScript.addEventListener('load', () => resolve(window.Human), { once: true })
+      existingScript.addEventListener('load', () => {
+        const Human = getHumanConstructor()
+        if (Human) resolve(Human)
+        else reject(new Error('The face model script loaded, but its constructor is unavailable.'))
+      }, { once: true })
       existingScript.addEventListener('error', () => {
         existingScript.remove()
         reject(new Error('Could not download the local face model library.'))
@@ -29,13 +42,14 @@ function loadHumanScript() {
     script.referrerPolicy = 'no-referrer'
     script.dataset.humanFaceModel = 'true'
     script.onload = () => {
-      if (typeof window.Human !== 'function') {
-        reject(new Error('The downloaded face model library did not initialize.'))
+      const Human = getHumanConstructor()
+      if (!Human) {
+        reject(new Error('The face model script loaded, but its constructor is unavailable. Check the tablet internet connection and reload the page.'))
         script.remove()
         return
       }
       script.dataset.humanFaceLoaded = 'true'
-      resolve(window.Human)
+      resolve(Human)
     }
     script.onerror = () => {
       script.remove()
