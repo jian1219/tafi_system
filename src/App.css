@@ -13971,14 +13971,6 @@ fieldset.employee-emergency-contact-box {
   gap: 10px;
 }
 
-.branch-attendance-tablet-install-message {
-  max-width: 320px;
-  margin: 0;
-  color: #475569;
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
 .branch-attendance-tablet-page > .branch-face-attendance {
   display: flex;
   flex: 1 1 auto;
@@ -14130,6 +14122,10 @@ fieldset.employee-emergency-contact-box {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
+}
+
+.branch-face-grid-admin {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .branch-face-grid-tablet {
@@ -14415,6 +14411,73 @@ fieldset.employee-emergency-contact-box {
   font-size: 0.84rem;
 }
 
+.branch-face-today-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.branch-face-today-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+  color: #334155;
+  font-size: 0.76rem;
+}
+
+.branch-face-today-table th,
+.branch-face-today-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.branch-face-today-table th {
+  color: #475569;
+  background: #f8fafc;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.branch-face-today-table td:first-child {
+  min-width: 140px;
+  white-space: normal;
+}
+
+.branch-face-today-table td:first-child strong,
+.branch-face-today-table td:first-child small,
+.branch-face-table-progress {
+  display: block;
+}
+
+.branch-face-today-table td:first-child strong {
+  color: #1e293b;
+  font-size: 0.8rem;
+}
+
+.branch-face-today-table td:first-child small,
+.branch-face-table-progress {
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.branch-face-today-table td:nth-child(2) {
+  min-width: 170px;
+  white-space: normal;
+}
+
+.branch-face-today-table td:nth-child(n + 3):nth-child(-n + 6) {
+  white-space: nowrap;
+}
+
+.branch-face-today-table .branch-face-status {
+  display: inline-flex;
+}
+
 .branch-face-employee-row {
   display: flex;
   align-items: center;
@@ -14554,7 +14617,7 @@ fieldset.employee-emergency-contact-box {
 
 .branch-face-enroll-controls {
   display: grid;
-  grid-template-columns: minmax(200px, 0.8fr) minmax(260px, 1fr) auto auto;
+  grid-template-columns: minmax(200px, 0.8fr) minmax(260px, 1fr) auto;
   align-items: end;
   gap: 14px;
   margin-bottom: 18px;
@@ -14656,11 +14719,6 @@ fieldset.employee-emergency-contact-box {
   .branch-attendance-tablet-header-actions {
     flex-wrap: wrap;
     justify-content: flex-start;
-  }
-
-  .branch-attendance-tablet-install-message {
-    flex-basis: 100%;
-    max-width: none;
   }
 
   .branch-face-header,

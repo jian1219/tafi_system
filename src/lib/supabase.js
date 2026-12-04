@@ -5642,14 +5642,13 @@ export async function deleteBranchFaceTemplate(sessionToken, employeeCode) {
   }
 }
 
-export async function markBranchFacialAttendance(sessionToken, attendanceDate, employeeCode, shift) {
+export async function markBranchFacialAttendance(sessionToken, attendanceDate, employeeCode) {
   try {
     const supabaseClient = await getSupabaseClient()
     return await supabaseClient.rpc('branch_admin_mark_facial_attendance', {
       p_session_token: sessionToken,
       p_attendance_date: attendanceDate,
-      p_employee_code: employeeCode,
-      p_shift: shift
+      p_employee_code: employeeCode
     })
   } catch (error) {
     return {

@@ -213,6 +213,27 @@ as $$
     case when p_shift = '1pm-9pm' then 2::smallint else 4::smallint end;
 $$;
 
+create or replace function public.branch_facial_attendance_shift_for_time(
+  p_now_local timestamp without time zone
+)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_now_local::time >= time '08:45'
+      and p_now_local::time < time '10:45' then '9am-2pm | 6pm-9pm'
+    when p_now_local::time >= time '10:45'
+      and p_now_local::time < time '12:45' then '11am-4pm | 6pm-9pm'
+    when p_now_local::time >= time '12:45'
+      and p_now_local::time < time '17:45' then '1pm-9pm'
+    when p_now_local::time >= time '17:45'
+      and p_now_local::time <= time '21:00' then '9am-2pm | 6pm-9pm'
+    else null
+  end;
+$$;
+
 create or replace function public.branch_expire_facial_attendance_scans(
   p_branch_id uuid,
   p_attendance_date date
@@ -1022,11 +1043,12 @@ begin
 end;
 $$;
 
+drop function if exists public.branch_admin_mark_facial_attendance(uuid, date, text, text);
+
 create or replace function public.branch_admin_mark_facial_attendance(
   p_session_token uuid,
   p_attendance_date date,
-  p_employee_code text,
-  p_shift text
+  p_employee_code text
 )
 returns text
 language plpgsql
@@ -1041,6 +1063,7 @@ declare
   v_period_start date;
   v_period_end date;
   v_is_locked boolean;
+  v_resolved_shift text;
   v_shift_windows record;
   v_scan_state public.branch_facial_attendance_scan_state%rowtype;
   v_has_state boolean;
@@ -1049,6 +1072,7 @@ declare
   v_next_punch_number smallint;
   v_shift_block smallint;
   v_punch_type text;
+  v_shift_start timestamp without time zone;
   v_window_start timestamp without time zone;
   v_window_end timestamp without time zone;
   v_late_minutes integer := 0;
@@ -1082,18 +1106,6 @@ begin
   ) then
     raise exception 'Automatic facial attendance is not active for today';
   end if;
-  if p_shift is null or p_shift not in (
-    '9am-2pm | 6pm-9pm',
-    '11am-4pm | 6pm-9pm',
-    '1pm-9pm'
-  ) then
-    raise exception 'Select a valid employee shift before scanning';
-  end if;
-
-  select *
-  into v_shift_windows
-  from public.branch_facial_shift_windows(p_shift, p_attendance_date);
-
   select bounds.start_date, bounds.end_date
   into v_period_start, v_period_end
   from public.attendance_period_bounds(p_attendance_date) as bounds;
@@ -1174,6 +1186,15 @@ begin
       return 'already_recorded';
     end if;
 
+    v_resolved_shift := public.branch_facial_attendance_shift_for_time(v_now_local);
+    if v_resolved_shift is null then
+      raise exception 'The system could not determine a shift from this scan time. Scan during a shift entry window or contact the Branch Admin';
+    end if;
+
+    select *
+    into v_shift_windows
+    from public.branch_facial_shift_windows(v_resolved_shift, p_attendance_date);
+
     v_next_punch_number := 1;
     if v_shift_windows.second_start is not null
       and v_now_local >= v_shift_windows.first_end + interval '15 minutes' then
@@ -1185,7 +1206,7 @@ begin
       next_punch_number, created_by_branch_admin_id, updated_by_branch_admin_id
     )
     values (
-      v_branch_id, v_employee_id, trim(p_employee_code), p_attendance_date, p_shift,
+      v_branch_id, v_employee_id, trim(p_employee_code), p_attendance_date, v_resolved_shift,
       v_next_punch_number, v_admin_id, v_admin_id
     )
     on conflict (branch_id, employee_id, attendance_date) do nothing;
@@ -1197,14 +1218,21 @@ begin
       and scan_state.employee_id = v_employee_id
       and scan_state.attendance_date = p_attendance_date
     for update;
+    v_resolved_shift := v_scan_state.shift;
+
+    select *
+    into v_shift_windows
+    from public.branch_facial_shift_windows(v_resolved_shift, p_attendance_date);
+  else
+    v_resolved_shift := v_scan_state.shift;
+
+    select *
+    into v_shift_windows
+    from public.branch_facial_shift_windows(v_resolved_shift, p_attendance_date);
   end if;
 
   if v_scan_state.is_invalid then
     return 'invalid';
-  end if;
-  if v_scan_state.shift is distinct from p_shift then
-    raise exception 'This employee already started today with shift %, not %',
-      v_scan_state.shift, p_shift;
   end if;
   if v_scan_state.next_punch_number = 5 then
     return 'already_recorded';
@@ -1225,10 +1253,11 @@ begin
   if v_next_punch_number in (1, 3) then
     v_punch_type := 'in';
     v_shift_block := case when v_next_punch_number = 1 then 1 else 2 end;
-    v_window_start := case
+    v_shift_start := case
       when v_shift_block = 1 then v_shift_windows.first_start
       else v_shift_windows.second_start
-    end - interval '15 minutes';
+    end;
+    v_window_start := v_shift_start - interval '15 minutes';
     v_window_end := case
       when v_shift_block = 1 then v_shift_windows.first_end
       else v_shift_windows.second_end
@@ -1239,15 +1268,12 @@ begin
     if v_now_local > v_window_end then
       raise exception 'The scan-in window for shift % has ended', v_shift_block;
     end if;
-    if v_now_local > v_window_start + interval '30 minutes' then
+    if v_now_local > v_shift_start + interval '30 minutes' then
       v_late_minutes := greatest(
         0,
         ceil(extract(epoch from (
           v_now_local
-          - (case
-            when v_shift_block = 1 then v_shift_windows.first_start
-            else v_shift_windows.second_start
-          end + interval '15 minutes')
+          - (v_shift_start + interval '30 minutes')
         )) / 60)::integer
       );
     end if;
@@ -1313,7 +1339,7 @@ begin
     v_attendance_late_minutes := v_scan_state.late_minutes + v_late_minutes;
   else
     v_new_status := 'half_day';
-    v_attendance_late_minutes := 0;
+    v_attendance_late_minutes := v_scan_state.late_minutes + v_late_minutes;
   end if;
 
   insert into public.employee_attendance (
@@ -1365,6 +1391,8 @@ begin
 end;
 $$;
 
+drop function if exists public.branch_admin_get_facial_attendance_progress(uuid, date);
+
 create or replace function public.branch_admin_get_facial_attendance_progress(
   p_session_token uuid,
   p_attendance_date date
@@ -1377,7 +1405,11 @@ returns table (
   next_action text,
   attendance_status text,
   is_invalid boolean,
-  late_minutes integer
+  late_minutes integer,
+  shift_1_in_at timestamptz,
+  shift_1_out_at timestamptz,
+  shift_2_in_at timestamptz,
+  shift_2_out_at timestamptz
 )
 language plpgsql
 security definer
@@ -1423,7 +1455,11 @@ begin
     end,
     coalesce(attendance.status, 'not_marked'),
     coalesce(scan_state.is_invalid, false),
-    coalesce(scan_state.late_minutes, 0)
+    coalesce(scan_state.late_minutes, 0),
+    punch_times.shift_1_in_at,
+    punch_times.shift_1_out_at,
+    punch_times.shift_2_in_at,
+    punch_times.shift_2_out_at
   from public.employee
   left join public.branch_facial_attendance_scan_state as scan_state
     on scan_state.branch_id = employee.branch_id
@@ -1432,6 +1468,17 @@ begin
   left join public.employee_attendance as attendance
     on attendance.employee_id = employee.id
     and attendance.attendance_date = p_attendance_date
+  left join lateral (
+    select
+      max(punch.recorded_at) filter (where punch.punch_number = 1) as shift_1_in_at,
+      max(punch.recorded_at) filter (where punch.punch_number = 2) as shift_1_out_at,
+      max(punch.recorded_at) filter (where punch.punch_number = 3) as shift_2_in_at,
+      max(punch.recorded_at) filter (where punch.punch_number = 4) as shift_2_out_at
+    from public.branch_facial_attendance_punch as punch
+    where punch.branch_id = employee.branch_id
+      and punch.employee_id = employee.id
+      and punch.attendance_date = p_attendance_date
+  ) as punch_times on true
   where employee.branch_id = v_branch_id
     and employee.employment_status = 'active'
   order by employee.name, employee.employee_code;
@@ -1516,9 +1563,10 @@ revoke all on function public.branch_admin_poll_facial_enrollment_request(uuid) 
 revoke all on function public.branch_admin_cancel_facial_enrollment_request(uuid, uuid) from public;
 revoke all on function public.branch_admin_save_face_template_for_request(uuid, uuid, jsonb, boolean) from public;
 revoke all on function public.branch_admin_delete_face_template(uuid, text) from public;
-revoke all on function public.branch_admin_mark_facial_attendance(uuid, date, text, text) from public;
+revoke all on function public.branch_admin_mark_facial_attendance(uuid, date, text) from public;
 revoke all on function public.branch_admin_get_facial_attendance_progress(uuid, date) from public;
 revoke all on function public.branch_facial_shift_windows(text, date) from public;
+revoke all on function public.branch_facial_attendance_shift_for_time(timestamp without time zone) from public, anon, authenticated;
 revoke all on function public.branch_expire_facial_attendance_scans(uuid, date) from public;
 revoke all on function public.branch_employee_face_template_cleanup() from public;
 grant execute on function public.branch_admin_get_attendance_mode(uuid, date) to anon, authenticated;
@@ -1531,7 +1579,7 @@ grant execute on function public.branch_admin_poll_facial_enrollment_request(uui
 grant execute on function public.branch_admin_cancel_facial_enrollment_request(uuid, uuid) to anon, authenticated;
 grant execute on function public.branch_admin_save_face_template_for_request(uuid, uuid, jsonb, boolean) to anon, authenticated;
 grant execute on function public.branch_admin_delete_face_template(uuid, text) to anon, authenticated;
-grant execute on function public.branch_admin_mark_facial_attendance(uuid, date, text, text) to anon, authenticated;
+grant execute on function public.branch_admin_mark_facial_attendance(uuid, date, text) to anon, authenticated;
 grant execute on function public.branch_admin_get_facial_attendance_progress(uuid, date) to anon, authenticated;
 grant execute on function public.tafi_admin_get_manual_attendance_enabled(uuid, uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_set_manual_attendance_enabled(uuid, uuid, boolean) to anon, authenticated;
