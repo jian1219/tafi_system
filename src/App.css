@@ -14151,12 +14151,30 @@ fieldset.employee-emergency-contact-box {
 }
 
 .branch-face-grid-tablet .branch-face-today-panel {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   height: 100%;
   grid-column: 2;
   grid-row: 1;
-  overflow-y: auto;
+  overflow: hidden;
+}
+
+.branch-face-grid-tablet .branch-face-today-panel .branch-face-today-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.branch-face-grid-tablet .branch-face-today-panel .branch-face-today-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .branch-face-grid-tablet .branch-face-today-panel[hidden] {
@@ -14759,9 +14777,13 @@ fieldset.employee-emergency-contact-box {
   .branch-face-grid-tablet .branch-face-today-panel {
     position: static;
     height: auto;
-    max-height: none;
+    max-height: 60dvh;
     grid-column: 1;
     grid-row: auto;
+  }
+
+  .branch-face-grid-tablet.has-today-attendance .branch-face-today-panel {
+    max-height: 60dvh;
   }
 
   .branch-face-enroll-controls {
