@@ -847,12 +847,16 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
             )}
           </div>
           {!tabletLayout && cameraActions}
-          <p className="branch-face-privacy-note">
-            Face matching runs in the browser on this tablet. Enrollment photos are not saved or uploaded; active branch face templates are loaded into tablet memory for matching, while stored templates remain branch-protected in the database. The model files are downloaded from the CDN.
-          </p>
-          <p className="branch-face-privacy-note">
-            Supervise the tablet. This face match does not guarantee liveness or prevent someone from presenting a photo to the camera.
-          </p>
+          {!tabletLayout && (
+            <>
+              <p className="branch-face-privacy-note">
+                Face matching runs in the browser on this tablet. Enrollment photos are not saved or uploaded; active branch face templates are loaded into tablet memory for matching, while stored templates remain branch-protected in the database. The model files are downloaded from the CDN.
+              </p>
+              <p className="branch-face-privacy-note">
+                Supervise the tablet. This face match does not guarantee liveness or prevent someone from presenting a photo to the camera.
+              </p>
+            </>
+          )}
         </section>
 
         {!tabletLayout && (
