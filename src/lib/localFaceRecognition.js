@@ -114,13 +114,21 @@ export function combineFaceEmbeddings(embeddings) {
 }
 
 export function findFaceMatch(human, embedding, templates) {
-  const matches = templates
+  const similarityByEmployee = new Map()
+  templates
     .filter((template) => template.embedding?.length === embedding.length)
-    .map((template) => ({
-      employeeCode: template.employee_code,
-      similarity: human.match.similarity(embedding, template.embedding)
-    }))
-    .sort((left, right) => right.similarity - left.similarity)
+    .forEach((template) => {
+      const similarity = human.match.similarity(embedding, template.embedding)
+      const currentSimilarity = similarityByEmployee.get(template.employee_code)
+      if (currentSimilarity === undefined || similarity > currentSimilarity) {
+        similarityByEmployee.set(template.employee_code, similarity)
+      }
+    })
+
+  const matches = Array.from(similarityByEmployee, ([employeeCode, similarity]) => ({
+    employeeCode,
+    similarity
+  })).sort((left, right) => right.similarity - left.similarity)
 
   const best = matches[0]
   const runnerUp = matches[1]

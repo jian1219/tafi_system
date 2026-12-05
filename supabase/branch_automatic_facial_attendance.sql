@@ -24,12 +24,59 @@ create table if not exists public.branch_manual_attendance_access (
 create table if not exists public.branch_employee_face_template (
   branch_id uuid not null references public.branch(id) on delete cascade,
   employee_id uuid not null references public.employee(id) on delete cascade,
+  profile_slot smallint not null default 1 check (profile_slot in (1, 2)),
   embedding jsonb not null check (jsonb_typeof(embedding) = 'array'),
   consented_at timestamptz not null,
   consented_by_branch_admin_id uuid not null references public.branch_admin(id) on delete restrict,
   enrolled_at timestamptz not null default now(),
-  primary key (branch_id, employee_id)
+  primary key (branch_id, employee_id, profile_slot)
 );
+
+alter table public.branch_employee_face_template
+  add column if not exists profile_slot smallint not null default 1;
+
+do $$
+declare
+  v_primary_key_name text;
+  v_primary_key_columns text[];
+begin
+  select constraint_row.conname,
+    array_agg(attribute.attname::text order by key_column.ordinality)
+  into v_primary_key_name, v_primary_key_columns
+  from pg_constraint as constraint_row
+  cross join lateral unnest(constraint_row.conkey) with ordinality
+    as key_column(attnum, ordinality)
+  join pg_attribute as attribute
+    on attribute.attrelid = constraint_row.conrelid
+    and attribute.attnum = key_column.attnum
+  where constraint_row.conrelid = 'public.branch_employee_face_template'::regclass
+    and constraint_row.contype = 'p'
+  group by constraint_row.conname;
+
+  if v_primary_key_columns is distinct from array['branch_id', 'employee_id', 'profile_slot']::text[] then
+    if v_primary_key_name is not null then
+      execute format(
+        'alter table public.branch_employee_face_template drop constraint %I',
+        v_primary_key_name
+      );
+    end if;
+    alter table public.branch_employee_face_template
+      add constraint branch_employee_face_template_pkey
+      primary key (branch_id, employee_id, profile_slot);
+  end if;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.branch_employee_face_template'::regclass
+      and conname = 'branch_employee_face_template_profile_slot_check'
+  ) then
+    alter table public.branch_employee_face_template
+      add constraint branch_employee_face_template_profile_slot_check
+      check (profile_slot in (1, 2));
+  end if;
+end;
+$$;
 
 create table if not exists public.branch_facial_tablet_presence (
   branch_id uuid primary key references public.branch(id) on delete cascade,
@@ -42,6 +89,7 @@ create table if not exists public.branch_facial_tablet_enrollment_request (
   branch_id uuid not null references public.branch(id) on delete cascade,
   employee_id uuid not null references public.employee(id) on delete cascade,
   employee_code text not null,
+  profile_slot smallint not null default 1 check (profile_slot in (1, 2)),
   consented_by_branch_admin_id uuid not null references public.branch_admin(id) on delete restrict,
   consented_at timestamptz not null,
   status text not null default 'pending'
@@ -54,6 +102,24 @@ create table if not exists public.branch_facial_tablet_enrollment_request (
   cancelled_at timestamptz,
   expired_at timestamptz
 );
+
+alter table public.branch_facial_tablet_enrollment_request
+  add column if not exists profile_slot smallint not null default 1;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.branch_facial_tablet_enrollment_request'::regclass
+      and conname = 'branch_facial_tablet_enrollment_request_profile_slot_check'
+  ) then
+    alter table public.branch_facial_tablet_enrollment_request
+      add constraint branch_facial_tablet_enrollment_request_profile_slot_check
+      check (profile_slot in (1, 2));
+  end if;
+end;
+$$;
 
 create unique index if not exists branch_facial_tablet_active_enrollment_request_idx
   on public.branch_facial_tablet_enrollment_request (branch_id)
@@ -537,12 +603,14 @@ begin
 end;
 $$;
 
-create or replace function public.branch_admin_list_face_enrollments(
+drop function if exists public.branch_admin_list_face_enrollments(uuid);
+create function public.branch_admin_list_face_enrollments(
   p_session_token uuid
 )
 returns table (
   employee_code text,
-  enrolled_at timestamptz
+  enrolled_at timestamptz,
+  profile_count integer
 )
 language plpgsql
 security definer
@@ -563,13 +631,16 @@ begin
   end if;
 
   return query
-  select employee.employee_code, template.enrolled_at
+  select employee.employee_code,
+    max(template.enrolled_at),
+    count(*)::integer
   from public.branch_employee_face_template as template
   join public.employee
     on employee.id = template.employee_id
     and employee.branch_id = template.branch_id
   where template.branch_id = v_branch_id
     and employee.employment_status = 'active'
+  group by employee.employee_code, employee.name
   order by employee.name, employee.employee_code;
 end;
 $$;
@@ -665,13 +736,13 @@ begin
   end if;
 
   insert into public.branch_employee_face_template (
-    branch_id, employee_id, embedding, consented_at,
+    branch_id, employee_id, profile_slot, embedding, consented_at,
     consented_by_branch_admin_id, enrolled_at
   )
   values (
-    v_branch_id, v_employee_id, p_embedding, now(), v_admin_id, now()
+    v_branch_id, v_employee_id, 1, p_embedding, now(), v_admin_id, now()
   )
-  on conflict (branch_id, employee_id) do update
+  on conflict (branch_id, employee_id, profile_slot) do update
   set embedding = excluded.embedding,
     consented_at = now(),
     consented_by_branch_admin_id = excluded.consented_by_branch_admin_id,
@@ -696,6 +767,7 @@ declare
   v_branch_id uuid;
   v_employee_id uuid;
   v_request_id uuid;
+  v_profile_slot smallint;
 begin
   select branch_admin.id, branch_admin.branch_id
   into v_admin_id, v_branch_id
@@ -730,6 +802,22 @@ begin
   where id = v_branch_id
   for update;
 
+  select candidate.profile_slot
+  into v_profile_slot
+  from (values (1::smallint), (2::smallint)) as candidate(profile_slot)
+  where not exists (
+    select 1
+    from public.branch_employee_face_template as template
+    where template.branch_id = v_branch_id
+      and template.employee_id = v_employee_id
+      and template.profile_slot = candidate.profile_slot
+  )
+  order by candidate.profile_slot
+  limit 1;
+  if not found then
+    v_profile_slot := 2;
+  end if;
+
   if not exists (
     select 1
     from public.branch_facial_tablet_presence as presence
@@ -762,11 +850,11 @@ begin
     and request.status = 'pending';
 
   insert into public.branch_facial_tablet_enrollment_request (
-    branch_id, employee_id, employee_code,
+    branch_id, employee_id, employee_code, profile_slot,
     consented_by_branch_admin_id, consented_at
   )
   values (
-    v_branch_id, v_employee_id, trim(p_employee_code), v_admin_id, now()
+    v_branch_id, v_employee_id, trim(p_employee_code), v_profile_slot, v_admin_id, now()
   )
   returning id into v_request_id;
 
@@ -774,14 +862,16 @@ begin
 end;
 $$;
 
-create or replace function public.branch_admin_poll_facial_enrollment_request(
+drop function if exists public.branch_admin_poll_facial_enrollment_request(uuid);
+create function public.branch_admin_poll_facial_enrollment_request(
   p_session_token uuid
 )
 returns table (
   request_id uuid,
   employee_code text,
   employee_name text,
-  expires_at timestamptz
+  expires_at timestamptz,
+  profile_slot smallint
 )
 language plpgsql
 security definer
@@ -794,6 +884,7 @@ declare
   v_employee_id uuid;
   v_employee_code text;
   v_expires_at timestamptz;
+  v_profile_slot smallint;
 begin
   select branch_admin.id, branch_admin.branch_id
   into v_admin_id, v_branch_id
@@ -822,8 +913,8 @@ begin
     and request.status in ('pending', 'claimed')
     and request.expires_at <= now();
 
-  select request.id, request.employee_id, request.employee_code, request.expires_at
-  into v_request_id, v_employee_id, v_employee_code, v_expires_at
+  select request.id, request.employee_id, request.employee_code, request.expires_at, request.profile_slot
+  into v_request_id, v_employee_id, v_employee_code, v_expires_at, v_profile_slot
   from public.branch_facial_tablet_enrollment_request as request
   join public.employee
     on employee.id = request.employee_id
@@ -837,8 +928,8 @@ begin
   for update of request skip locked;
 
   if not found then
-    select request.id, request.employee_id, request.employee_code, request.expires_at
-    into v_request_id, v_employee_id, v_employee_code, v_expires_at
+    select request.id, request.employee_id, request.employee_code, request.expires_at, request.profile_slot
+    into v_request_id, v_employee_id, v_employee_code, v_expires_at, v_profile_slot
     from public.branch_facial_tablet_enrollment_request as request
     join public.employee
       on employee.id = request.employee_id
@@ -856,7 +947,7 @@ begin
     end if;
 
     return query
-    select v_request_id, v_employee_code, employee.name::text, v_expires_at
+    select v_request_id, v_employee_code, employee.name::text, v_expires_at, v_profile_slot
     from public.employee
     where employee.id = v_employee_id
       and employee.branch_id = v_branch_id
@@ -871,7 +962,7 @@ begin
   where request.id = v_request_id;
 
   return query
-  select v_request_id, v_employee_code, employee.name::text, v_expires_at
+  select v_request_id, v_employee_code, employee.name::text, v_expires_at, v_profile_slot
   from public.employee
   where employee.id = v_employee_id
     and employee.branch_id = v_branch_id
@@ -934,6 +1025,7 @@ declare
   v_employee_code text;
   v_consented_by_branch_admin_id uuid;
   v_consented_at timestamptz;
+  v_profile_slot smallint;
 begin
   select branch_admin.id, branch_admin.branch_id
   into v_admin_id, v_branch_id
@@ -962,9 +1054,9 @@ begin
   end if;
 
   select request.employee_id, request.employee_code,
-    request.consented_by_branch_admin_id, request.consented_at
+    request.consented_by_branch_admin_id, request.consented_at, request.profile_slot
   into v_employee_id, v_employee_code,
-    v_consented_by_branch_admin_id, v_consented_at
+    v_consented_by_branch_admin_id, v_consented_at, v_profile_slot
   from public.branch_facial_tablet_enrollment_request as request
   where request.id = p_request_id
     and request.branch_id = v_branch_id
@@ -988,14 +1080,14 @@ begin
   end if;
 
   insert into public.branch_employee_face_template (
-    branch_id, employee_id, embedding, consented_at,
+    branch_id, employee_id, profile_slot, embedding, consented_at,
     consented_by_branch_admin_id, enrolled_at
   )
   values (
-    v_branch_id, v_employee_id, p_embedding, v_consented_at,
+    v_branch_id, v_employee_id, v_profile_slot, p_embedding, v_consented_at,
     v_consented_by_branch_admin_id, now()
   )
-  on conflict (branch_id, employee_id) do update
+  on conflict (branch_id, employee_id, profile_slot) do update
   set embedding = excluded.embedding,
     consented_at = excluded.consented_at,
     consented_by_branch_admin_id = excluded.consented_by_branch_admin_id,

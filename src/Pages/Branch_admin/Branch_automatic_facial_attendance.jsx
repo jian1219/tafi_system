@@ -132,10 +132,14 @@ export default function BranchAutomaticFacialAttendance({
     () => new Map(employees.map((employee) => [employee.id, employee])),
     [employees]
   )
-  const enrolledEmployeeCodes = useMemo(
-    () => new Set(templates.map((template) => template.employee_code)),
+  const faceProfileCountByEmployeeCode = useMemo(
+    () => new Map(templates.map((template) => [
+      template.employee_code,
+      Number(template.profile_count) || 1
+    ])),
     [templates]
   )
+  const selectedFaceProfileCount = faceProfileCountByEmployeeCode.get(selectedEmployeeCode) ?? 0
   const attendanceStatusByEmployee = useMemo(
     () => new Map(attendanceRecords.map((record) => [record.employee_code, record.status])),
     [attendanceRecords]
@@ -509,7 +513,10 @@ export default function BranchAutomaticFacialAttendance({
       if (error) throw error
       if (!data) throw new Error('The tablet enrollment request was not created.')
       setHasEmployeeConsent(false)
-      setStatusMessage(`Enrollment request sent for ${employeeByCode.get(selectedEmployeeCode)?.name ?? 'the employee'}. Complete capture on the attendance tablet.`)
+      const profileDescription = selectedFaceProfileCount === 0
+        ? 'primary appearance profile'
+        : 'alternate appearance profile'
+      setStatusMessage(`Request sent to capture the ${profileDescription} for ${employeeByCode.get(selectedEmployeeCode)?.name ?? 'the employee'}. Complete capture on the attendance tablet.`)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to request tablet face enrollment.')
     } finally {
@@ -537,7 +544,10 @@ export default function BranchAutomaticFacialAttendance({
       templateSaved = true
       setTabletEnrollmentRequest(null)
       setHasEmployeeConsent(false)
-      setStatusMessage(`Face enrollment saved for ${tabletEnrollmentRequest.employee_name}. No camera images were stored.`)
+      const profileDescription = tabletEnrollmentRequest.profile_slot === 2
+        ? 'alternate appearance profile'
+        : 'primary appearance profile'
+      setStatusMessage(`The ${profileDescription} was saved for ${tabletEnrollmentRequest.employee_name}. No camera images were stored.`)
 
       const { data, error: templatesError } = await listBranchFaceEnrollments(sessionToken)
       if (templatesError) throw templatesError
@@ -856,12 +866,18 @@ export default function BranchAutomaticFacialAttendance({
                   aria-describedby="branch-tablet-enrollment-description"
                 >
                   <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
-                  <p className="branch-face-eyebrow">Branch Admin request</p>
-                  <h2 id="branch-tablet-enrollment-title">Enroll employee face</h2>
+                  <p className="branch-face-eyebrow">
+                    {tabletEnrollmentRequest.profile_slot === 2 ? 'Alternate appearance profile' : 'Primary appearance profile'}
+                  </p>
+                  <h2 id="branch-tablet-enrollment-title">
+                    {tabletEnrollmentRequest.profile_slot === 2 ? 'Add alternate appearance' : 'Enroll employee face'}
+                  </h2>
                   <p className="branch-tablet-enrollment-employee">{tabletEnrollmentRequest.employee_name}</p>
                   <p className="branch-tablet-enrollment-code">{tabletEnrollmentRequest.employee_code}</p>
                   <p id="branch-tablet-enrollment-description">
-                    Verify the employee is present and has agreed to face enrollment. Keep their face centered in the camera for the three guided captures.
+                    Verify the employee is present and has agreed to face enrollment. {tabletEnrollmentRequest.profile_slot === 2
+                      ? 'Capture a different everyday appearance, such as their usual makeup. The tablet checks both profiles.'
+                      : 'Capture their usual everyday appearance. Keep their face centered in the camera for the three guided captures.'}
                   </p>
                   <div className="branch-tablet-enrollment-actions">
                     {isCameraReady ? (
@@ -938,8 +954,8 @@ export default function BranchAutomaticFacialAttendance({
           <div className="branch-face-card-heading">
             <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
             <div>
-              <h3>Enroll employee on tablet</h3>
-              <p>Verify the employee’s identity and consent, then send a capture request to the attendance tablet.</p>
+              <h3>Enroll employee appearance on tablet</h3>
+              <p>Verify the employee’s identity and consent, then capture their usual look. An alternate appearance profile can help when their everyday makeup changes.</p>
             </div>
           </div>
           <div className="branch-face-enroll-controls">
@@ -947,13 +963,19 @@ export default function BranchAutomaticFacialAttendance({
               <span>Employee</span>
               <select
                 value={selectedEmployeeCode}
-                onChange={(event) => setSelectedEmployeeCode(event.target.value)}
+                onChange={(event) => {
+                  setSelectedEmployeeCode(event.target.value)
+                  setHasEmployeeConsent(false)
+                }}
                 disabled={isLoading || isEnrolling || isRequestingTabletEnrollment}
               >
                 <option value="">Select an employee</option>
                 {employees.map((employee) => (
                   <option key={employee.id} value={employee.id}>
-                    {employee.name} · {employee.id}{enrolledEmployeeCodes.has(employee.id) ? ' (face enrolled)' : ''}
+                    {employee.name} · {employee.id}
+                    {faceProfileCountByEmployeeCode.has(employee.id)
+                      ? ` (${faceProfileCountByEmployeeCode.get(employee.id)}/2 appearance profiles)`
+                      : ''}
                   </option>
                 ))}
               </select>
@@ -964,7 +986,7 @@ export default function BranchAutomaticFacialAttendance({
                 checked={hasEmployeeConsent}
                 onChange={(event) => setHasEmployeeConsent(event.target.checked)}
               />
-              <span>I verified this employee’s identity and they agreed to enroll a face template on the attendance tablet.</span>
+              <span>I verified this employee’s identity and they agreed to capture or update their face appearance profile.</span>
             </label>
             <button
               type="button"
@@ -973,7 +995,13 @@ export default function BranchAutomaticFacialAttendance({
               disabled={isLoading || isEnrolling || isRequestingTabletEnrollment || !selectedEmployeeCode || !hasEmployeeConsent}
             >
               {isRequestingTabletEnrollment ? <LoaderCircle size={17} className="spin" /> : <Send size={17} />}
-              {isRequestingTabletEnrollment ? 'Sending request…' : 'Capture and enroll on tablet'}
+              {isRequestingTabletEnrollment
+                ? 'Sending request…'
+                : selectedFaceProfileCount === 0
+                  ? 'Enroll primary appearance on tablet'
+                  : selectedFaceProfileCount === 1
+                    ? 'Add alternate appearance on tablet'
+                    : 'Update alternate appearance on tablet'}
             </button>
           </div>
 
@@ -993,7 +1021,7 @@ export default function BranchAutomaticFacialAttendance({
                     <small>{template.employee_code}</small>
                   </div>
                   <span className="branch-face-enrolled-date">
-                    Enrolled {new Date(template.enrolled_at).toLocaleDateString()}
+                    {Number(template.profile_count) || 1} of 2 appearance profiles · Updated {new Date(template.enrolled_at).toLocaleDateString()}
                   </span>
                   <button
                     type="button"
