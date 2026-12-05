@@ -91,7 +91,7 @@ export default function BranchAdminLogin({
   }
 
   return (
-    <div className="login-page role-login-page">
+    <div className={`login-page role-login-page${attendanceTablet ? ' tablet-attendance-login-page' : ''}`}>
       <aside className="brand-panel role-login-brand">
         <div className="brand-badge">
           <img src={logoImage} alt="Triton ACCE Food Inc. logo" className="brand-logo" />

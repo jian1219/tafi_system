@@ -14857,3 +14857,105 @@ fieldset.employee-emergency-contact-box {
     display: none;
   }
 }
+
+.tablet-attendance-login-page {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+}
+
+.tablet-attendance-login-page > .role-login-brand {
+  height: 100%;
+  min-height: 0;
+  gap: clamp(12px, 2.5vh, 26px);
+  padding: clamp(18px, 3.5vh, 40px) clamp(18px, 3vw, 48px);
+}
+
+.tablet-attendance-login-page .brand-badge {
+  width: min(100%, 230px);
+  height: clamp(100px, 17vh, 150px);
+}
+
+.tablet-attendance-login-page .login-brand-message h1 {
+  margin-bottom: 12px;
+  font-size: clamp(1.75rem, 3vw, 3rem);
+}
+
+.tablet-attendance-login-page .brand-copy {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.tablet-attendance-login-page .brand-reserve {
+  padding-top: 14px;
+}
+
+.tablet-attendance-login-page .login-main {
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(12px, 2.5vh, 28px) clamp(14px, 3vw, 42px);
+}
+
+.tablet-attendance-login-page .role-login-panel {
+  padding: clamp(16px, 2.8vh, 32px);
+}
+
+.tablet-attendance-login-page .login-panel h2 {
+  margin-top: 12px;
+  font-size: clamp(1.45rem, 2.5vw, 1.8rem);
+}
+
+.tablet-attendance-login-page .login-description {
+  margin: 6px 0 14px;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.tablet-attendance-login-page .login-form {
+  gap: 12px;
+}
+
+.tablet-attendance-login-page .input-group {
+  gap: 6px;
+}
+
+.tablet-attendance-login-page .input-group input {
+  min-height: 44px;
+}
+
+.tablet-attendance-login-page .login-button {
+  min-height: 46px;
+  margin-top: 0;
+}
+
+.tablet-attendance-login-page .tablet-install-actions {
+  margin-top: 10px;
+}
+
+.tablet-attendance-login-page .tablet-install-button {
+  min-height: 44px;
+}
+
+.tablet-attendance-login-page .back-link {
+  margin-top: 14px;
+}
+
+@media (max-width: 700px) {
+  .tablet-attendance-login-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tablet-attendance-login-page > .role-login-brand {
+    display: none;
+  }
+
+  .tablet-attendance-login-page .login-main {
+    padding: 12px;
+  }
+
+  .tablet-attendance-login-page .role-login-panel {
+    width: min(100%, 440px);
+  }
+}
