@@ -14966,6 +14966,35 @@ fieldset.employee-emergency-contact-box {
   white-space: nowrap;
 }
 
+.branch-face-punch-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.branch-face-delete-punch-button {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  color: #b91c1c;
+  background: #fff;
+  cursor: pointer;
+}
+
+.branch-face-delete-punch-button:hover:not(:disabled) {
+  color: #fff;
+  background: #b91c1c;
+}
+
+.branch-face-delete-punch-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .branch-face-today-table .branch-face-status {
   display: inline-flex;
 }

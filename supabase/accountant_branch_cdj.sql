@@ -240,12 +240,12 @@ begin
 
   update public.branch_cdj as entry
   set "date" = p_date,
-      ref_no = nullif(btrim(coalesce(p_ref_no, '')), ''),
-      disbursement_voucher_no = nullif(btrim(coalesce(p_disbursement_voucher_no, '')), ''),
+      ref_no = coalesce(btrim(p_ref_no), ''),
+      disbursement_voucher_no = coalesce(btrim(p_disbursement_voucher_no), ''),
       description = btrim(p_description),
       account_titles = btrim(p_account_titles),
       payee_supplier = btrim(p_payee_supplier),
-      tin = nullif(btrim(coalesce(p_tin, '')), ''),
+      tin = coalesce(btrim(p_tin), ''),
       cash = v_cash,
       bank_transfer = v_bank_transfer,
       gcash = v_gcash,

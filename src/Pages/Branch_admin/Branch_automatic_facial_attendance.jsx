@@ -4,6 +4,7 @@ import {
   cancelBranchFacialEnrollmentRequest,
   claimBranchFacialEnrollmentRequest,
   createBranchFacialEnrollmentRequest,
+  deleteBranchFacialPunch,
   deleteBranchFaceTemplate,
   getBranchAttendanceMode,
   getBranchManualAttendanceEnabled,
@@ -40,6 +41,19 @@ const nextFacialScanLabels = {
   COMPLETE: 'All required scans complete',
   INVALID: 'Invalid sequence — admin review required',
   SELECT_SHIFT: 'Shift not selected'
+}
+
+function getNextFacialScanLabel(progress) {
+  if (progress?.shift === '1pm-9pm' && progress.next_action === 'OUT_SHIFT_1') {
+    return 'Next: OUT by 11:30 PM'
+  }
+  if (
+    ['9am-2pm | 6pm-9pm', '11am-4pm | 6pm-9pm'].includes(progress?.shift)
+    && progress.next_action === 'OUT_SHIFT_2'
+  ) {
+    return 'Next: OUT for shift 2 by 11:30 PM'
+  }
+  return nextFacialScanLabels[progress?.next_action] ?? ''
 }
 
 const facialScanResultMessages = {
@@ -114,6 +128,7 @@ export default function BranchAutomaticFacialAttendance({
 }) {
   const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
+  const isTafiHeadOffice = branchAdmin?.branch_name?.trim().toLowerCase() === 'tafi - ho'
   const [attendanceDate, setAttendanceDate] = useState(getManilaDateKey)
   const todayLabel = new Intl.DateTimeFormat(undefined, {
     timeZone: 'Asia/Manila',
@@ -145,6 +160,7 @@ export default function BranchAutomaticFacialAttendance({
   const [isEnrolling, setIsEnrolling] = useState(false)
   const [isRequestingTabletEnrollment, setIsRequestingTabletEnrollment] = useState(false)
   const [isCancellingTabletEnrollment, setIsCancellingTabletEnrollment] = useState(false)
+  const [deletingPunchKey, setDeletingPunchKey] = useState('')
   const [tabletEnrollmentRequest, setTabletEnrollmentRequest] = useState(null)
   const [isScanning, setIsScanning] = useState(false)
   const tabletEnrollmentRequestId = tabletEnrollmentRequest?.request_id
@@ -173,6 +189,81 @@ export default function BranchAutomaticFacialAttendance({
     () => new Map(facialAttendanceProgress.map((progress) => [progress.employee_code, progress])),
     [facialAttendanceProgress]
   )
+  const deleteFacialPunch = async (employee, punchNumber, punchLabel) => {
+    if (!sessionToken || !isTafiHeadOffice || tabletLayout || attendanceDate !== getManilaDateKey()) return
+
+    const accepted = await confirm({
+      title: 'Delete this punch and later punches?',
+      message: `Delete ${employee.name}'s ${punchLabel} and all later facial punches for today? Attendance will be recalculated. This cannot be undone.`,
+      confirmLabel: 'Delete punches'
+    })
+    if (!accepted) return
+
+    setDeletingPunchKey(`${employee.id}:${punchNumber}`)
+    setErrorMessage('')
+    setStatusMessage('')
+    let deletionSucceeded = false
+    try {
+      const { data, error } = await deleteBranchFacialPunch(
+        sessionToken,
+        attendanceDate,
+        employee.id,
+        punchNumber
+      )
+      if (error) throw error
+      if (data !== true) throw new Error('The attendance service did not confirm the punch deletion.')
+      deletionSucceeded = true
+
+      const [progressResult, attendanceResult] = await Promise.all([
+        listBranchFacialAttendanceProgress(sessionToken, attendanceDate),
+        listBranchAttendance(sessionToken, attendanceDate, attendanceDate)
+      ])
+      if (progressResult.error) {
+        throw new Error(`Shift progress could not refresh: ${progressResult.error.message}`)
+      }
+      if (attendanceResult.error) {
+        throw new Error(`Daily attendance could not refresh: ${attendanceResult.error.message}`)
+      }
+
+      setFacialAttendanceProgress(progressResult.data ?? [])
+      setAttendanceRecords(attendanceResult.data ?? [])
+      setStatusMessage(`${employee.name}'s selected and later punches were deleted. Attendance was recalculated.`)
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Unknown error.'
+      setErrorMessage(deletionSucceeded
+        ? `The punch deletion succeeded, but the latest attendance could not be refreshed: ${detail}`
+        : detail)
+    } finally {
+      setDeletingPunchKey('')
+    }
+  }
+  const renderPunchTime = (employee, progress, punchNumber, field, punchLabel) => {
+    const value = progress?.[field]
+    const canDelete = isTafiHeadOffice
+      && !tabletLayout
+      && attendanceDate === getManilaDateKey()
+      && !isAttendancePeriodLocked
+      && Boolean(value)
+    return (
+      <div className="branch-face-punch-cell">
+        <span>{formatManilaTime(value)}</span>
+        {canDelete && (
+          <button
+            type="button"
+            className="branch-face-delete-punch-button"
+            aria-label={`Delete ${punchLabel} and later punches for ${employee.name}`}
+            title={`Delete ${punchLabel} and later punches`}
+            disabled={Boolean(deletingPunchKey)}
+            onClick={() => deleteFacialPunch(employee, punchNumber, punchLabel)}
+          >
+            {deletingPunchKey === `${employee.id}:${punchNumber}`
+              ? <LoaderCircle size={14} className="spin" />
+              : <Trash2 size={14} />}
+          </button>
+        )}
+      </div>
+    )
+  }
   const todayAttendanceList = (
     <div className="branch-face-today-list">
       <h4>{isViewingPastDate ? `Attendance for ${todayLabel}` : 'Today’s attendance'}</h4>
@@ -209,17 +300,17 @@ export default function BranchAutomaticFacialAttendance({
                       <small>{employee.id}</small>
                     </td>
                     <td>{progress?.shift ?? '—'}</td>
-                    <td>{formatManilaTime(progress?.shift_1_in_at)}</td>
-                    <td>{formatManilaTime(progress?.shift_1_out_at)}</td>
-                    <td>{formatManilaTime(progress?.shift_2_in_at)}</td>
-                    <td>{formatManilaTime(progress?.shift_2_out_at)}</td>
+                    <td>{renderPunchTime(employee, progress, 1, 'shift_1_in_at', 'Shift 1 IN')}</td>
+                    <td>{renderPunchTime(employee, progress, 2, 'shift_1_out_at', 'Shift 1 OUT')}</td>
+                    <td>{renderPunchTime(employee, progress, 3, 'shift_2_in_at', 'Shift 2 IN')}</td>
+                    <td>{renderPunchTime(employee, progress, 4, 'shift_2_out_at', 'Shift 2 OUT')}</td>
                     <td>
                       <span className={`branch-face-status${isInvalid ? ' invalid' : isRecorded ? ' marked' : ''}`}>
                         {isInvalid ? 'Invalid' : attendanceStatusLabels[status] ?? 'Not marked'}
                       </span>
                       {progress?.scans_required > 0 && (
                         <small className="branch-face-table-progress">
-                          {progress.scans_completed}/{progress.scans_required} scans · {nextFacialScanLabels[progress.next_action] ?? ''}
+                          {progress.scans_completed}/{progress.scans_required} scans · {getNextFacialScanLabel(progress)}
                         </small>
                       )}
                       {progress?.late_minutes > 0 && (
@@ -800,7 +891,7 @@ export default function BranchAutomaticFacialAttendance({
       const progressAfterScan = (progressResult.data ?? []).find(
         (progress) => progress.employee_code === employee.id
       )
-      const nextAction = nextFacialScanLabels[progressAfterScan?.next_action]
+      const nextAction = getNextFacialScanLabel(progressAfterScan)
       const lateMessage = progressAfterScan?.late_minutes > 0
         ? ` Total late: ${progressAfterScan.late_minutes} minutes.`
         : ''
@@ -1082,7 +1173,7 @@ export default function BranchAutomaticFacialAttendance({
                     <p className="branch-face-eyebrow">Automatic facial attendance</p>
                     <h3>{todayLabel}</h3>
                     <p>Keep one employee in frame, then scan each required IN and OUT time. Attendance updates after a complete shift pair.</p>
-                    <p>Shift is assigned from the first scan. Late minutes are counted from the scheduled shift start, with no grace period.</p>
+                    <p>Shift is assigned from the first scan. For shifts ending at 9 PM, scan the closing OUT by 11:30 PM after cleanup. This does not change scheduled hours or count as overtime. Late minutes are counted from the scheduled shift start, with no grace period.</p>
                     <strong className="branch-face-tablet-mode">
                       {isLoading ? 'Loading attendance information…' : 'Facial attendance is active'}
                     </strong>

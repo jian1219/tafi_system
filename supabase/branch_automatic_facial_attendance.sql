@@ -335,7 +335,7 @@ begin
 
   with scan_state_windows as (
     select scan_state.branch_id, scan_state.employee_id, scan_state.attendance_date,
-      scan_state.next_punch_number, windows.first_end, windows.second_end
+      scan_state.shift, scan_state.next_punch_number, windows.first_end, windows.second_end
     from public.branch_facial_attendance_scan_state as scan_state
     cross join lateral public.branch_facial_shift_windows(
       scan_state.shift, scan_state.attendance_date
@@ -354,9 +354,19 @@ begin
       and scan_state.attendance_date = windows.attendance_date
       and (
         (windows.next_punch_number = 2
-          and v_now_local > windows.first_end + interval '15 minutes')
+          and v_now_local > case
+            when windows.shift = '1pm-9pm'
+              then windows.attendance_date + time '23:30'
+            else windows.first_end + interval '15 minutes'
+          end)
         or (windows.next_punch_number = 4
-          and v_now_local > windows.second_end + interval '15 minutes')
+          and v_now_local > case
+            when windows.shift in (
+              '9am-2pm | 6pm-9pm',
+              '11am-4pm | 6pm-9pm'
+            ) then windows.attendance_date + time '23:30'
+            else windows.second_end + interval '15 minutes'
+          end)
       )
     returning scan_state.employee_id, scan_state.attendance_date
   )
@@ -1372,9 +1382,16 @@ begin
       else v_shift_windows.second_end
     end - interval '15 minutes';
     v_window_end := case
-      when v_shift_block = 1 then v_shift_windows.first_end
-      else v_shift_windows.second_end
-    end + interval '15 minutes';
+      when v_shift_block = 1 and v_resolved_shift = '1pm-9pm'
+        then p_attendance_date + time '23:30'
+      when v_shift_block = 1
+        then v_shift_windows.first_end + interval '15 minutes'
+      when v_resolved_shift in (
+        '9am-2pm | 6pm-9pm',
+        '11am-4pm | 6pm-9pm'
+      ) then p_attendance_date + time '23:30'
+      else v_shift_windows.second_end + interval '15 minutes'
+    end;
     if v_window_start is null or v_window_end is null then
       raise exception 'This shift does not have another scan-out period';
     end if;
@@ -1459,7 +1476,9 @@ begin
     branch_id, employee_code, attendance_date, recorded_by_branch_admin_id
   )
   values (v_branch_id, trim(p_employee_code), p_attendance_date, v_admin_id)
-  on conflict (branch_id, employee_code, attendance_date) do nothing;
+  on conflict (branch_id, employee_code, attendance_date) do update
+  set recorded_by_branch_admin_id = excluded.recorded_by_branch_admin_id,
+    recorded_at = now();
 
   if v_completed_pairs = 1 then
     insert into public.branch_employee_attendance_submission (
@@ -1475,6 +1494,220 @@ begin
   end if;
 
   return v_new_status;
+end;
+$$;
+
+create or replace function public.branch_admin_delete_facial_punch(
+  p_session_token uuid,
+  p_attendance_date date,
+  p_employee_code text,
+  p_punch_number smallint
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_admin_id uuid;
+  v_branch_id uuid;
+  v_employee_id uuid;
+  v_scan_state public.branch_facial_attendance_scan_state%rowtype;
+  v_now_local timestamp without time zone := timezone('Asia/Manila', now());
+  v_period_start date;
+  v_period_end date;
+  v_is_locked boolean;
+  v_remaining_scans smallint;
+  v_completed_pairs smallint;
+  v_late_minutes integer;
+  v_has_facial_log boolean;
+  v_facial_log_admin_id uuid;
+  v_new_status text;
+begin
+  select branch_admin.id, branch_admin.branch_id
+  into v_admin_id, v_branch_id
+  from public.branch_admin_session as admin_session
+  join public.branch_admin
+    on branch_admin.id = admin_session.branch_admin_id
+  where admin_session.session_token = p_session_token
+    and admin_session.expires_at > now();
+
+  if not found then
+    raise exception 'Branch Admin session is invalid or expired' using errcode = '28000';
+  end if;
+  if not exists (
+    select 1
+    from public.branch as branch
+    where branch.id = v_branch_id
+      and lower(trim(branch.name)) = 'tafi - ho'
+  ) then
+    raise exception 'Facial punch deletion is only available for the TAFI - HO branch';
+  end if;
+  if p_attendance_date is distinct from v_now_local::date then
+    raise exception 'Facial punches can only be deleted from today';
+  end if;
+  if p_punch_number is null or p_punch_number not between 1 and 4 then
+    raise exception 'Select a valid facial attendance punch';
+  end if;
+
+  select bounds.start_date, bounds.end_date
+  into v_period_start, v_period_end
+  from public.attendance_period_bounds(p_attendance_date) as bounds;
+
+  select coalesce(
+    control.is_locked,
+    v_period_end < v_now_local::date
+  )
+  into v_is_locked
+  from (select 1) as anchor
+  left join public.employee_attendance_period_control as control
+    on control.branch_id = v_branch_id
+    and control.period_start = v_period_start;
+
+  if coalesce(v_is_locked, true) then
+    raise exception 'This attendance period is locked';
+  end if;
+  if p_employee_code is null or length(trim(p_employee_code)) = 0 then
+    raise exception 'Select an employee before deleting a facial punch';
+  end if;
+
+  select employee.id
+  into v_employee_id
+  from public.employee
+  where employee.branch_id = v_branch_id
+    and employee.employee_code = trim(p_employee_code);
+  if not found then
+    raise exception 'Employee was not found in this branch';
+  end if;
+
+  select scan_state.*
+  into v_scan_state
+  from public.branch_facial_attendance_scan_state as scan_state
+  where scan_state.branch_id = v_branch_id
+    and scan_state.employee_id = v_employee_id
+    and scan_state.attendance_date = p_attendance_date
+  for update;
+  if not found then
+    raise exception 'No facial attendance shift was found for this employee today';
+  end if;
+  if not exists (
+    select 1
+    from public.branch_facial_attendance_punch as punch
+    where punch.branch_id = v_branch_id
+      and punch.employee_id = v_employee_id
+      and punch.attendance_date = p_attendance_date
+      and punch.punch_number = p_punch_number
+  ) then
+    raise exception 'This facial attendance punch no longer exists';
+  end if;
+
+  select facial_log.recorded_by_branch_admin_id
+  into v_facial_log_admin_id
+  from public.branch_facial_attendance_log as facial_log
+  where facial_log.branch_id = v_branch_id
+    and facial_log.employee_code = trim(p_employee_code)
+    and facial_log.attendance_date = p_attendance_date;
+  v_has_facial_log := found;
+
+  delete from public.branch_facial_attendance_punch as punch
+  where punch.branch_id = v_branch_id
+    and punch.employee_id = v_employee_id
+    and punch.attendance_date = p_attendance_date
+    and punch.punch_number >= p_punch_number;
+
+  select count(*)::smallint
+  into v_remaining_scans
+  from public.branch_facial_attendance_punch as punch
+  where punch.branch_id = v_branch_id
+    and punch.employee_id = v_employee_id
+    and punch.attendance_date = p_attendance_date;
+
+  select count(*) filter (where punch.punch_type = 'out')::smallint
+  into v_completed_pairs
+  from public.branch_facial_attendance_punch as punch
+  where punch.branch_id = v_branch_id
+    and punch.employee_id = v_employee_id
+    and punch.attendance_date = p_attendance_date;
+  select coalesce(sum(
+    greatest(
+      0,
+      ceil(extract(epoch from (
+        timezone('Asia/Manila', punch.recorded_at)
+        - case punch.shift_block
+            when 1 then windows.first_start
+            else windows.second_start
+          end
+      )) / 60)::integer
+    )
+  ), 0)::integer
+  into v_late_minutes
+  from public.branch_facial_attendance_punch as punch
+  cross join lateral public.branch_facial_shift_windows(
+    v_scan_state.shift,
+    p_attendance_date
+  ) as windows
+  where punch.branch_id = v_branch_id
+    and punch.employee_id = v_employee_id
+    and punch.attendance_date = p_attendance_date
+    and punch.punch_type = 'in';
+
+  if v_remaining_scans = 0 then
+    delete from public.branch_facial_attendance_scan_state as scan_state
+    where scan_state.branch_id = v_branch_id
+      and scan_state.employee_id = v_employee_id
+      and scan_state.attendance_date = p_attendance_date;
+  else
+    update public.branch_facial_attendance_scan_state as scan_state
+    set next_punch_number = p_punch_number,
+      scans_completed = v_remaining_scans,
+      completed_pairs = v_completed_pairs,
+      late_minutes = v_late_minutes,
+      is_invalid = false,
+      invalidated_at = null,
+      updated_by_branch_admin_id = v_admin_id,
+      updated_at = now()
+    where scan_state.branch_id = v_branch_id
+      and scan_state.employee_id = v_employee_id
+      and scan_state.attendance_date = p_attendance_date;
+  end if;
+
+  if v_completed_pairs = 0 then
+    delete from public.branch_facial_attendance_log as facial_log
+    where facial_log.branch_id = v_branch_id
+      and facial_log.employee_code = trim(p_employee_code)
+      and facial_log.attendance_date = p_attendance_date;
+  end if;
+
+  if v_has_facial_log then
+    if v_completed_pairs = 0 then
+      delete from public.employee_attendance as attendance
+      where attendance.employee_id = v_employee_id
+        and attendance.attendance_date = p_attendance_date
+        and attendance.shift = v_scan_state.shift
+        and attendance.status in ('half_day', 'present', 'present_late')
+        and attendance.submitted_by = v_facial_log_admin_id
+        and attendance.submitted_by_tafi_admin_id is null;
+    else
+      if v_scan_state.shift = '1pm-9pm' or v_completed_pairs >= 2 then
+        v_new_status := case when v_late_minutes > 0 then 'present_late' else 'present' end;
+      else
+        v_new_status := 'half_day';
+      end if;
+
+      update public.employee_attendance as attendance
+      set shift = v_scan_state.shift,
+        status = v_new_status,
+        late_minutes = v_late_minutes,
+        updated_at = now()
+      where attendance.employee_id = v_employee_id
+        and attendance.attendance_date = p_attendance_date
+        and attendance.status in ('half_day', 'present', 'present_late')
+        and attendance.submitted_by = v_facial_log_admin_id
+        and attendance.submitted_by_tafi_admin_id is null;
+    end if;
+  end if;
+
+  return true;
 end;
 $$;
 
@@ -1658,6 +1891,7 @@ revoke all on function public.branch_admin_cancel_facial_enrollment_request(uuid
 revoke all on function public.branch_admin_save_face_template_for_request(uuid, uuid, jsonb, boolean) from public;
 revoke all on function public.branch_admin_delete_face_template(uuid, text) from public;
 revoke all on function public.branch_admin_mark_facial_attendance(uuid, date, text) from public;
+revoke all on function public.branch_admin_delete_facial_punch(uuid, date, text, smallint) from public;
 revoke all on function public.branch_admin_get_facial_attendance_progress(uuid, date) from public;
 revoke all on function public.branch_facial_shift_windows(text, date) from public;
 revoke all on function public.branch_facial_attendance_shift_for_time(timestamp without time zone) from public, anon, authenticated;
@@ -1674,6 +1908,7 @@ grant execute on function public.branch_admin_cancel_facial_enrollment_request(u
 grant execute on function public.branch_admin_save_face_template_for_request(uuid, uuid, jsonb, boolean) to anon, authenticated;
 grant execute on function public.branch_admin_delete_face_template(uuid, text) to anon, authenticated;
 grant execute on function public.branch_admin_mark_facial_attendance(uuid, date, text) to anon, authenticated;
+grant execute on function public.branch_admin_delete_facial_punch(uuid, date, text, smallint) to anon, authenticated;
 grant execute on function public.branch_admin_get_facial_attendance_progress(uuid, date) to anon, authenticated;
 grant execute on function public.tafi_admin_get_manual_attendance_enabled(uuid, uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_set_manual_attendance_enabled(uuid, uuid, boolean) to anon, authenticated;

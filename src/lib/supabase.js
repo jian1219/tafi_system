@@ -5786,6 +5786,23 @@ export async function markBranchFacialAttendance(sessionToken, attendanceDate, e
   }
 }
 
+export async function deleteBranchFacialPunch(sessionToken, attendanceDate, employeeCode, punchNumber) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_delete_facial_punch', {
+      p_session_token: sessionToken,
+      p_attendance_date: attendanceDate,
+      p_employee_code: employeeCode,
+      p_punch_number: punchNumber
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete facial attendance punches.')
+    }
+  }
+}
+
 export async function listBranchFacialAttendanceProgress(sessionToken, attendanceDate) {
   try {
     const supabaseClient = await getSupabaseClient()
