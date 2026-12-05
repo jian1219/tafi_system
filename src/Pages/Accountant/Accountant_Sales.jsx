@@ -7,7 +7,9 @@ import {
   listTafiAdminBranchGcashTransactions,
   listTafiAdminBranchDailySummaryCRJ,
   listTafiAdminBranchSalesDiscounts,
-  listTafiAdminBranchSalesTargets
+  listTafiAdminBranchSalesTargets,
+  updateAccountantBranchCashReceiptsJournalEntry,
+  deleteAccountantBranchCashReceiptsJournalEntry
 } from '../../lib/supabase'
 import BranchCashReceiptsJournal from '../Branch_admin/Branch_cash_receipts_journal'
 import BranchAdminDiscounts from '../Branch_admin/Branch_admin_discounts'
@@ -29,6 +31,12 @@ export default function AccountantSales({
   const api = useMemo(() => ({
     listBranchCashReceiptsJournalEntries: (token) => (
       listTafiAdminBranchCashReceiptsJournalEntries(token, selectedBranchId)
+    ),
+    updateBranchCashReceiptsJournalEntry: (token, entryId, entry) => (
+      updateAccountantBranchCashReceiptsJournalEntry(token, selectedBranchId, entryId, entry)
+    ),
+    deleteBranchCashReceiptsJournalEntry: (token, entryId) => (
+      deleteAccountantBranchCashReceiptsJournalEntry(token, selectedBranchId, entryId)
     ),
     listBranchSalesDiscounts: (token) => (
       listTafiAdminBranchSalesDiscounts(token, selectedBranchId)
@@ -89,6 +97,8 @@ export default function AccountantSales({
         branchAdmin={{ session_token: sessionToken }}
         api={api}
         canManageEntries={false}
+        canEditEntries
+        canDeleteEntries
       />
     : section === 'sales-discounts'
       ? <BranchAdminDiscounts

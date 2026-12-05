@@ -160,6 +160,50 @@ export async function listTafiAdminBranchCashReceiptsJournalEntries(sessionToken
   )
 }
 
+export async function updateAccountantBranchCashReceiptsJournalEntry(sessionToken, branchId, entryId, entry) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_update_branch_cash_receipts_journal_entry', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_entry_id: entryId,
+      p_si_no: entry.siNo,
+      p_date: entry.date,
+      p_total_sales: entry.totalSales,
+      p_consigment_sales: entry.consigmentSales,
+      p_discount: entry.discount,
+      p_returns: entry.returns,
+      p_food_panda: entry.foodPanda,
+      p_gcash: entry.gcash,
+      p_creditable_withholding_tax: entry.creditableWithholdingTax,
+      p_cash_float: entry.cashFloat,
+      p_expense: entry.expense,
+      p_cash_count: entry.cashCount
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the Cash Receipts Journal entry.')
+    }
+  }
+}
+
+export async function deleteAccountantBranchCashReceiptsJournalEntry(sessionToken, branchId, entryId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_delete_branch_cash_receipts_journal_entry', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_entry_id: entryId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the Cash Receipts Journal entry.')
+    }
+  }
+}
+
 export async function listTafiAdminBranchSalesTargets(sessionToken, branchId) {
   return listTafiAdminBranchSalesRows(
     'tafi_admin_list_branch_sales_targets',
@@ -2860,6 +2904,49 @@ export async function listAccountantBranchCDJEntries(sessionToken, branchId) {
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to load the branch Cash Disbursement Journal.')
+    }
+  }
+}
+
+export async function updateAccountantBranchCDJEntry(sessionToken, branchId, entry) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_update_branch_cdj_entry', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_entry_id: entry.id,
+      p_date: entry.date,
+      p_ref_no: entry.refNo,
+      p_disbursement_voucher_no: entry.disbursementVoucherNo,
+      p_description: entry.description,
+      p_account_titles: entry.accountTitle,
+      p_payee_supplier: entry.payeeSupplier,
+      p_tin: entry.tin,
+      p_cash: entry.cash,
+      p_bank_transfer: entry.bankTransfer,
+      p_gcash: entry.gcash,
+      p_cwt: entry.cwt
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the branch Cash Disbursement Journal entry.')
+    }
+  }
+}
+
+export async function deleteAccountantBranchCDJEntry(sessionToken, branchId, entryId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_delete_branch_cdj_entry', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_entry_id: entryId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the branch Cash Disbursement Journal entry.')
     }
   }
 }

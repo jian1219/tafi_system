@@ -101,6 +101,7 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
   const [attendancePeriodControl, setAttendancePeriodControl] = useState(null)
   const [attendanceInputMode, setAttendanceInputMode] = useState(null)
   const [manualAttendanceEnabled, setManualAttendanceEnabled] = useState(null)
+  const [manualAttendanceAccessError, setManualAttendanceAccessError] = useState('')
   const [isLoadingAttendanceMode, setIsLoadingAttendanceMode] = useState(Boolean(sessionToken))
   const [attendanceModeError, setAttendanceModeError] = useState('')
   const [isLoadingPeriodControl, setIsLoadingPeriodControl] = useState(Boolean(sessionToken))
@@ -120,15 +121,12 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
       getBranchManualAttendanceEnabled(sessionToken)
     ]).then(([modeResult, manualAccessResult]) => {
       if (!isCurrent) return
-      const error = modeResult.error ?? manualAccessResult.error
-      if (error) {
-        setAttendanceInputMode(null)
-        setManualAttendanceEnabled(null)
-        setAttendanceModeError(error.message)
-      } else {
-        setAttendanceInputMode(modeResult.data ?? 'manual')
-        setManualAttendanceEnabled(manualAccessResult.data === true)
-      }
+      setAttendanceInputMode(modeResult.error ? null : modeResult.data ?? 'manual')
+      setAttendanceModeError(modeResult.error?.message ?? '')
+      setManualAttendanceEnabled(manualAccessResult.error
+        ? null
+        : manualAccessResult.data === true)
+      setManualAttendanceAccessError(manualAccessResult.error?.message ?? '')
       setIsLoadingAttendanceMode(false)
     })
 
@@ -398,10 +396,9 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
   const saveAttendance = async () => {
     if (
       isLoadingAttendanceMode
-      || attendanceInputMode !== 'manual'
       || manualAttendanceEnabled !== true
     ) {
-      setSaveError(attendanceModeError || 'Manual attendance is disabled unless Manual mode is active for this date.')
+      setSaveError(manualAttendanceAccessError || 'Manual attendance is disabled by TAFI Admin for this branch.')
       setSaveMessage('')
       return
     }
@@ -624,20 +621,25 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
             )}
             {isLoadingAttendanceMode && (
               <p className="payroll-contribution-message" role="status">
-                Checking the attendance entry method for this date…
+                Checking TAFI Admin’s manual attendance setting…
               </p>
             )}
             {attendanceModeError && (
               <p className="payroll-contribution-message error" role="alert">
-                Could not verify the attendance entry method: {attendanceModeError} Manual editing is disabled until this can be checked.
+                Could not verify the attendance mode: {attendanceModeError} Manual attendance availability is controlled by TAFI Admin’s setting.
+              </p>
+            )}
+            {manualAttendanceAccessError && (
+              <p className="payroll-contribution-message error" role="alert">
+                Could not verify TAFI Admin’s manual attendance setting: {manualAttendanceAccessError} Manual editing is disabled until this can be checked.
               </p>
             )}
             {!isLoadingAttendanceMode && !attendanceModeError && attendanceInputMode === 'facial' && (
-              <p className="payroll-contribution-message error" role="status">
-                Automatic Facial Attendance is active for this date. Manual edits are disabled. Use the Automatic Facial Attendance page to switch modes.
+              <p className="payroll-contribution-message" role="status">
+                Automatic Facial Attendance is active for this date. Manual attendance remains available when enabled by TAFI Admin.
               </p>
             )}
-            {!isLoadingAttendanceMode && !attendanceModeError && manualAttendanceEnabled === false && (
+            {!isLoadingAttendanceMode && !manualAttendanceAccessError && manualAttendanceEnabled === false && (
               <p className="payroll-contribution-message error" role="status">
                 TAFI Admin has disabled manual attendance for this branch. Ask TAFI Admin to enable manual attendance before making manual entries.
               </p>
@@ -668,7 +670,6 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                           disabled={
                             isAttendancePeriodLocked
                             || isLoadingAttendanceMode
-                            || attendanceInputMode !== 'manual'
                             || manualAttendanceEnabled !== true
                             || isLoadingPeriodControl
                             || Boolean(periodControlError)
@@ -692,7 +693,6 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                       disabled={
                         employee.isFiledLeave
                         || isLoadingAttendanceMode
-                        || attendanceInputMode !== 'manual'
                         || manualAttendanceEnabled !== true
                         || isAttendancePeriodLocked
                         || isLoadingPeriodControl
@@ -722,7 +722,6 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                             disabled={
                               isAttendancePeriodLocked
                               || isLoadingAttendanceMode
-                              || attendanceInputMode !== 'manual'
                               || manualAttendanceEnabled !== true
                               || isLoadingPeriodControl
                               || Boolean(periodControlError)
@@ -768,7 +767,6 @@ export default function BranchAttendanceMonitoring({ branchName = 'Bansasi Branc
                   || (!isAttendancePeriodLocked
                     && (
                       isLoadingAttendanceMode
-                      || attendanceInputMode !== 'manual'
                       || manualAttendanceEnabled !== true
                     ))
                   || isLoadingPeriodControl

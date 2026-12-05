@@ -3976,6 +3976,9 @@ fieldset.employee-emergency-contact-box {
 }
 
 .branch-cdj-row-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-height: 32px;
   padding: 5px 10px;
   border-radius: 6px;
@@ -4007,6 +4010,9 @@ fieldset.employee-emergency-contact-box {
 }
 
 .branch-cdj-row-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-height: 32px;
   margin-left: 6px;
   padding: 5px 10px;
@@ -4080,6 +4086,114 @@ fieldset.employee-emergency-contact-box {
   gap: 14px;
   padding: 18px 0;
   border-bottom: 1px solid #e2e8f0;
+}
+
+.accountant-cdj-edit-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 62%);
+}
+
+.accountant-cdj-edit-dialog {
+  width: min(100%, 980px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 22px 24px;
+  border: 1px solid #dbe4f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 24%);
+}
+
+.accountant-cdj-edit-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.accountant-cdj-edit-heading h4 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.15rem;
+}
+
+.accountant-cdj-edit-close {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.accountant-cdj-edit-close:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.accountant-cdj-edit-close:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.accountant-cdj-edit-dialog .branch-cdj-form {
+  padding-top: 12px;
+  border-bottom: 0;
+}
+
+.accountant-crj-edit-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 62%);
+}
+
+.accountant-crj-edit-dialog {
+  width: min(100%, 980px);
+  max-height: calc(100vh - 40px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  overflow-y: auto;
+  padding: 22px 24px;
+  border: 1px solid #dbe4f0;
+  border-radius: 14px;
+  border-bottom: 1px solid #dbe4f0;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 24%);
+}
+
+.accountant-crj-edit-heading {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.accountant-crj-edit-heading h4 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.15rem;
+}
+
+.accountant-crj-edit-dialog > .crj-section-tabs,
+.accountant-crj-edit-dialog > .crj-form-section,
+.accountant-crj-edit-dialog > .cash-advance-message {
+  grid-column: 1 / -1;
 }
 
 .branch-cdj-form[hidden] {
@@ -4624,6 +4738,57 @@ fieldset.employee-emergency-contact-box {
   font-weight: 800;
 }
 
+.crj-journal-total-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+@media (max-width: 1100px) {
+  .crj-journal-total-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .crj-journal-total-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .crj-journal-total-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.crj-journal-total {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.crj-journal-total span {
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.crj-journal-total strong {
+  color: #0f172a;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
 .branch-daily-summary-cdj-table {
   min-width: 7800px;
   table-layout: fixed;
@@ -4797,6 +4962,132 @@ fieldset.employee-emergency-contact-box {
   margin: 0;
   color: #64748b;
   font-size: 0.8rem;
+}
+
+.branch-transaction-total {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  margin: 0;
+  color: #334155;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.branch-transaction-summary-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.branch-transaction-summary-heading > .cash-advance-month-control {
+  justify-self: end;
+}
+
+.branch-deposit-records-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.branch-deposit-records-heading > .cash-advance-month-control {
+  justify-self: end;
+}
+
+.branch-deposit-total {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.branch-cdj-journal-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.branch-cdj-journal-filters {
+  justify-self: end;
+}
+
+.branch-cdj-journal-total {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .branch-transaction-summary-heading {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 10px;
+  }
+
+  .branch-transaction-summary-heading > div {
+    justify-self: start;
+  }
+
+  .branch-transaction-summary-heading > .cash-advance-month-control {
+    justify-self: end;
+  }
+
+  .branch-deposit-records-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .branch-deposit-records-heading > div {
+    justify-self: start;
+  }
+
+  .branch-deposit-records-heading > .cash-advance-month-control {
+    justify-self: end;
+  }
+
+  .branch-cdj-journal-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .branch-cdj-journal-heading > div:first-child {
+    justify-self: start;
+  }
+
+  .branch-cdj-journal-total {
+    justify-self: center;
+  }
+
+  .branch-cdj-journal-filters {
+    justify-self: end;
+  }
 }
 
 .branch-cdj-section-tabs {
@@ -5927,6 +6218,24 @@ fieldset.employee-emergency-contact-box {
 
   .branch-cdj-form {
     grid-template-columns: 1fr;
+  }
+
+  .accountant-cdj-edit-backdrop {
+    padding: 12px;
+  }
+
+  .accountant-cdj-edit-dialog {
+    max-height: calc(100vh - 24px);
+    padding: 16px;
+  }
+
+  .accountant-crj-edit-backdrop {
+    padding: 12px;
+  }
+
+  .accountant-crj-edit-dialog {
+    max-height: calc(100vh - 24px);
+    padding: 16px;
   }
 
   .crj-form-section-grid {
@@ -14075,6 +14384,22 @@ fieldset.employee-emergency-contact-box {
   color: #64748b;
   font-size: 0.78rem;
   font-weight: 700;
+}
+
+.branch-face-date input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #1e293b;
+  background: #fff;
+  font: inherit;
+}
+
+.branch-face-date input:focus-visible {
+  outline: 3px solid rgba(15, 118, 110, 0.2);
+  border-color: #0f766e;
 }
 
 .branch-face-date strong {

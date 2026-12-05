@@ -1489,31 +1489,38 @@ do $$
 declare
   v_definition text;
   v_updated_definition text;
-  v_anchor constant text :=
-    'if p_attendance_date is null or jsonb_typeof(p_records) is distinct from ''array'' then';
+  v_guard_start integer;
+  v_error_position integer;
+  v_end_if_offset integer;
+  v_guard_end_exclusive integer;
 begin
   v_definition := pg_get_functiondef(
     'public.branch_admin_save_attendance(uuid,date,jsonb)'::regprocedure
   );
-  if position('input_mode.mode = ''facial''' in v_definition) = 0 then
-    if position(v_anchor in v_definition) = 0 then
-      raise exception 'Could not safely add the automatic-mode guard to branch attendance saving';
-    end if;
-    v_updated_definition := replace(
-      v_definition,
-      v_anchor,
-      'if exists (select 1 from public.branch_attendance_input_mode as input_mode '
-        || 'where input_mode.branch_id = v_branch_id '
-        || 'and input_mode.attendance_date = p_attendance_date '
-        || 'and input_mode.mode = ''facial'') then '
-        || 'raise exception ''Manual attendance is disabled while facial attendance is active''; '
-        || 'end if; '
-        || v_anchor
+  v_guard_start := strpos(
+    v_definition,
+    'if exists (select 1 from public.branch_attendance_input_mode as input_mode'
+  );
+  v_error_position := strpos(
+    v_definition,
+    'raise exception ''Manual attendance is disabled while facial attendance is active'';'
+  );
+
+  if v_guard_start > 0 and v_error_position > v_guard_start then
+    v_end_if_offset := strpos(
+      substring(v_definition from v_error_position),
+      'end if;'
     );
-    if v_updated_definition = v_definition then
-      raise exception 'Could not add the automatic-mode guard to branch attendance saving';
+    if v_end_if_offset = 0 then
+      raise exception 'Could not safely remove the automatic-mode guard from branch attendance saving';
     end if;
+    v_guard_end_exclusive := v_error_position + v_end_if_offset + length('end if;') - 1;
+    v_updated_definition := substring(v_definition from 1 for v_guard_start - 1)
+      || substring(v_definition from v_guard_end_exclusive);
     execute v_updated_definition;
+  elsif v_guard_start > 0
+    or v_error_position > 0 then
+    raise exception 'Could not safely remove the automatic-mode guard from branch attendance saving';
   end if;
 end;
 $$;

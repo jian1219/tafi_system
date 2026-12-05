@@ -499,11 +499,18 @@ export default function BranchAdminExpenseCDJ({ branchName = 'Branch', branchAdm
         aria-labelledby="branch-cdj-journal-tab"
         hidden={activeSection !== 'journal'}
       >
-        <div className="cash-advance-history-heading">
+        <div className="cash-advance-history-heading branch-cdj-journal-heading">
           <div>
             <h4>Journal entries</h4>
             <p>{filteredEntries.length} {filteredEntries.length === 1 ? 'entry' : 'entries'} shown</p>
           </div>
+          {status === 'ready' && (
+            <p className="branch-cdj-journal-total">
+              Total amount: {formatCurrency(
+                (grandTotals.cash + grandTotals.bankTransfer + grandTotals.gcash + grandTotals.cwt) / 100
+              )}
+            </p>
+          )}
           <div className="branch-cdj-journal-filters">
             <label className="cash-advance-month-control">
               <span>Account title</span>

@@ -45,12 +45,6 @@ const roles = [
     icon: UserRound,
     description: 'Sign in to your Owner workspace.'
   },
-  {
-    name: 'Counter Scanner',
-    path: '/counter-scanner-login',
-    icon: ScanLine,
-    description: 'Sign in with your branch account to open the Counter Scanner.'
-  }
 ]
 
 function Home() {

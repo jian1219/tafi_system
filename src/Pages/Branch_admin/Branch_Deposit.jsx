@@ -93,6 +93,13 @@ export default function BranchDeposit({
     () => deposits.filter((deposit) => deposit.date_deposit?.slice(0, 7) === selectedMonth),
     [deposits, selectedMonth]
   )
+  const visibleDepositTotalCents = useMemo(
+    () => visibleDeposits.reduce(
+      (total, deposit) => total + toCents(deposit.total_deposit),
+      0
+    ),
+    [visibleDeposits]
+  )
 
   useEffect(() => {
     let isCurrent = true
@@ -342,11 +349,16 @@ export default function BranchDeposit({
         aria-labelledby="deposit-records-tab"
         hidden={activeSection !== 'records'}
       >
-        <div className="cash-advance-history-heading">
+        <div className="cash-advance-history-heading branch-deposit-records-heading">
           <div>
             <h4>Deposit records</h4>
             <p>{visibleDeposits.length} {visibleDeposits.length === 1 ? 'record' : 'records'} shown</p>
           </div>
+          {status === 'ready' && (
+            <p className="branch-deposit-total">
+              Total deposit: {formatCurrency(visibleDepositTotalCents / 100)}
+            </p>
+          )}
           <label className="cash-advance-month-control">
             <span>Deposit month</span>
             <input

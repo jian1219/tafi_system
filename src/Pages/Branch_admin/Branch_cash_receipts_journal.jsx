@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirm } from '../../lib/ConfirmationContext'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, X } from 'lucide-react'
 import {
   createBranchCashReceiptsJournalEntry,
   deleteBranchCashReceiptsJournalEntry,
@@ -106,6 +106,18 @@ const journalColumns = [
   { key: 'net_cash_available', label: 'Net cash available' },
   { key: 'cash_count', label: 'Cash count' },
   { key: 'difference', label: 'Difference' }
+]
+
+const journalTotalFields = [
+  { key: 'total_sales', label: 'Total sales' },
+  { key: 'consigment_sales', label: 'Consignment sales' },
+  { key: 'gross_sales', label: 'Gross sales' },
+  { key: 'discount', label: 'Discount' },
+  { key: 'returns', label: 'Returns' },
+  { key: 'net_sales', label: 'Net sales' },
+  { key: 'food_panda', label: 'Foodpanda' },
+  { key: 'gcash', label: 'GCash' },
+  { key: 'expense', label: 'Expense' }
 ]
 
 const getManilaDateKey = () => {
@@ -242,9 +254,11 @@ export default function BranchCashReceiptsJournal({
   api = branchCashReceiptsJournalApi,
   canManageTargets = false,
   canManageEntries = true,
-  canDeleteEntries = false
+  canDeleteEntries = false,
+  canEditEntries = false
 }) {
   const confirm = useConfirm()
+  const canEditJournalEntries = canManageEntries || canEditEntries
   const sessionToken = branchAdmin?.session_token
   const [entries, setEntries] = useState([])
   const [targets, setTargets] = useState([])
@@ -283,6 +297,13 @@ export default function BranchCashReceiptsJournal({
   const visibleEntries = useMemo(() => entries.filter(
     (entry) => entry.date?.slice(0, 7) === selectedMonth
   ), [entries, selectedMonth])
+  const visibleEntryTotals = useMemo(
+    () => journalTotalFields.map(({ key, label }) => ({
+      label,
+      amountCents: visibleEntries.reduce((total, entry) => total + toCents(entry[key]), 0)
+    })),
+    [visibleEntries]
+  )
   const visibleTargets = useMemo(() => targets.filter(
     (target) => target.date?.slice(0, 7) === selectedMonth
   ), [targets, selectedMonth])
@@ -409,6 +430,7 @@ export default function BranchCashReceiptsJournal({
       cashFloat: getPreviousDayDepositCashFloat(emptyEntry.date, depositsResult.data ?? [])
     })
     setStatus('ready')
+    if (!canManageEntries && editingEntryId) setActivePageSection('journal')
     setError(
       depositsResult.error
         ? `Entry ${editingEntryId ? 'updated' : 'saved'}, but Cash Float auto-fill could not refresh: ${depositsResult.error.message}`
@@ -420,7 +442,7 @@ export default function BranchCashReceiptsJournal({
   const handleEdit = (entry) => {
     cashFloatManuallyEdited.current = true
     setEditingEntryId(entry.id)
-    setActivePageSection('entry')
+    if (canManageEntries) setActivePageSection('entry')
     setForm(createFormFromEntry(entry))
     setSelectedMonth(entry.date.slice(0, 7))
     setActiveSection('sales')
@@ -438,6 +460,7 @@ export default function BranchCashReceiptsJournal({
     })
     setError('')
     setMessage('')
+    if (!canManageEntries) setActivePageSection('journal')
   }
 
   const handleDelete = async (entry) => {
@@ -590,18 +613,51 @@ export default function BranchCashReceiptsJournal({
       {status === 'loading' && (
         <p className="cash-advance-message" role="status">Loading Cash Receipts Journal…</p>
       )}
-      {error && <p className="cash-advance-message error" role="alert">{error}</p>}
-      {message && <p className="cash-advance-message" role="status">{message}</p>}
+      {!(canEditEntries && !canManageEntries && editingEntryId) && error && (
+        <p className="cash-advance-message error" role="alert">{error}</p>
+      )}
+      {!(canEditEntries && !canManageEntries && editingEntryId) && message && (
+        <p className="cash-advance-message" role="status">{message}</p>
+      )}
 
-      {canManageEntries && (
+      {(canManageEntries || (canEditEntries && Boolean(editingEntryId))) && (
         <div
           id="cash-receipt-entry-panel"
-          className="accountant-inventory-panel"
-          role="tabpanel"
-          aria-labelledby="cash-receipt-entry-tab"
-          hidden={activePageSection !== 'entry'}
+          className={canManageEntries ? 'accountant-inventory-panel' : 'accountant-crj-edit-backdrop'}
+          role={canManageEntries ? 'tabpanel' : undefined}
+          aria-labelledby={canManageEntries ? 'cash-receipt-entry-tab' : undefined}
+          hidden={canManageEntries && activePageSection !== 'entry'}
         >
-          <form className="branch-cdj-form crj-entry-form" onSubmit={handleSubmit}>
+          <form
+            className={`branch-cdj-form crj-entry-form${canManageEntries ? '' : ' accountant-crj-edit-dialog'}`}
+            role={canManageEntries ? undefined : 'dialog'}
+            aria-modal={canManageEntries ? undefined : 'true'}
+            aria-labelledby={canManageEntries ? undefined : 'accountant-crj-edit-title'}
+            onKeyDown={(event) => {
+              if (!canManageEntries && event.key === 'Escape' && !isSaving) cancelEdit()
+            }}
+            onSubmit={handleSubmit}
+          >
+        {!canManageEntries && (
+          <header className="accountant-crj-edit-heading">
+            <div>
+              <p className="employee-info-eyebrow">{branchName}</p>
+              <h4 id="accountant-crj-edit-title">Edit Cash Receipts Journal Entry</h4>
+            </div>
+            <button
+              type="button"
+              className="accountant-cdj-edit-close"
+              aria-label="Close Cash Receipts Journal edit dialog"
+              onClick={cancelEdit}
+              disabled={isSaving}
+              autoFocus
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
+        )}
+        {!canManageEntries && error && <p className="cash-advance-message error" role="alert">{error}</p>}
+        {!canManageEntries && message && <p className="cash-advance-message" role="status">{message}</p>}
         <div className="crj-section-tabs" role="group" aria-label="Cash receipts entry sections">
           {entryFormSections.map((section) => (
             <button
@@ -730,6 +786,16 @@ export default function BranchCashReceiptsJournal({
             />
           </label>
         </div>
+        {status === 'ready' && (
+          <div className="crj-journal-total-grid" aria-label="Totals for shown journal entries">
+            {visibleEntryTotals.map(({ label, amountCents }) => (
+              <div className="crj-journal-total" key={label}>
+                <span>{label}</span>
+                <strong>{formatCurrency(amountCents / 100)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
         <div
           className="cash-advance-table-wrap"
           role="region"
@@ -740,7 +806,7 @@ export default function BranchCashReceiptsJournal({
             <thead>
               <tr>
                 {journalColumns.map(({ key, label }) => <th key={key}>{label}</th>)}
-                {canManageEntries && <th>Actions</th>}
+                {canEditJournalEntries && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -764,7 +830,7 @@ export default function BranchCashReceiptsJournal({
                       {isText ? entry[key] : formatCurrency(entry[key])}
                     </td>
                   ))}
-                  {canManageEntries && (
+                  {canEditJournalEntries && (
                     <td>
                       <button
                         type="button"
@@ -794,7 +860,7 @@ export default function BranchCashReceiptsJournal({
               ))}
               {status === 'ready' && visibleEntries.length === 0 && (
                 <tr>
-                  <td className="employee-empty-state" colSpan={journalColumns.length + Number(canManageEntries)}>
+                  <td className="employee-empty-state" colSpan={journalColumns.length + Number(canEditJournalEntries)}>
                     No cash receipts entries for the selected month.
                   </td>
                 </tr>

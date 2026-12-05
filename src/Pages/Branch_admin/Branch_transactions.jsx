@@ -135,9 +135,23 @@ export default function BranchTransactions({
     () => transactions.gcash.filter((transaction) => transaction.date?.slice(0, 7) === selectedMonth),
     [transactions.gcash, selectedMonth]
   )
+  const visibleGcashTotalCents = useMemo(
+    () => visibleGcashTransactions.reduce(
+      (total, transaction) => total + Math.round(Number(transaction.amount) * 100),
+      0
+    ),
+    [visibleGcashTransactions]
+  )
   const visibleFoodPandaTransactions = useMemo(
     () => transactions.foodPanda.filter((transaction) => transaction.date?.slice(0, 7) === selectedMonth),
     [transactions.foodPanda, selectedMonth]
+  )
+  const visibleFoodPandaTotalCents = useMemo(
+    () => visibleFoodPandaTransactions.reduce(
+      (total, transaction) => total + Math.round(Number(transaction.amount) * 100),
+      0
+    ),
+    [visibleFoodPandaTransactions]
   )
 
   useEffect(() => {
@@ -447,11 +461,16 @@ export default function BranchTransactions({
           </>
         )}
 
-        <div className="cash-advance-history-heading">
+        <div className="cash-advance-history-heading branch-transaction-summary-heading">
           <div>
             <h4>GCash transactions</h4>
-            <p>{visibleGcashTransactions.length} {visibleGcashTransactions.length === 1 ? 'transaction' : 'transactions'} shown</p>
+            <p>
+              {visibleGcashTransactions.length} {visibleGcashTransactions.length === 1 ? 'transaction' : 'transactions'} shown
+            </p>
           </div>
+          <p className="branch-transaction-total">
+            Total amount: {formatCurrency(visibleGcashTotalCents / 100)}
+          </p>
           <label className="cash-advance-month-control">
             <span>Transaction month</span>
             <input
@@ -581,11 +600,14 @@ export default function BranchTransactions({
           </>
         )}
 
-        <div className="cash-advance-history-heading">
+        <div className="cash-advance-history-heading branch-transaction-summary-heading">
           <div>
             <h4>Food Panda transactions</h4>
             <p>{visibleFoodPandaTransactions.length} {visibleFoodPandaTransactions.length === 1 ? 'transaction' : 'transactions'} shown</p>
           </div>
+          <p className="branch-transaction-total">
+            Total amount: {formatCurrency(visibleFoodPandaTotalCents / 100)}
+          </p>
           <label className="cash-advance-month-control">
             <span>Transaction month</span>
             <input

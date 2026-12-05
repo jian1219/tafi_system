@@ -88,6 +88,14 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
   const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [attendanceDate, setAttendanceDate] = useState(getManilaDateKey)
+  const todayLabel = new Intl.DateTimeFormat(undefined, {
+    timeZone: 'Asia/Manila',
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  }).format(new Date(`${attendanceDate}T00:00:00+08:00`))
+  const isViewingPastDate = !tabletLayout && attendanceDate < getManilaDateKey()
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const humanRef = useRef(null)
@@ -134,7 +142,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
   )
   const todayAttendanceList = (
     <div className="branch-face-today-list">
-      <h4>Today’s attendance</h4>
+      <h4>{isViewingPastDate ? `Attendance for ${todayLabel}` : 'Today’s attendance'}</h4>
       {isLoading ? (
         <p>Loading attendance…</p>
       ) : employees.length === 0 ? (
@@ -369,6 +377,8 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
   ])
 
   useEffect(() => {
+    if (!tabletLayout) return undefined
+
     const timerId = window.setInterval(() => {
       const currentDate = getManilaDateKey()
       if (currentDate !== attendanceDate) {
@@ -377,7 +387,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
       }
     }, 60_000)
     return () => window.clearInterval(timerId)
-  }, [attendanceDate])
+  }, [attendanceDate, tabletLayout])
 
   useEffect(() => () => {
     streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -448,7 +458,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     } else {
       setAttendanceMode(mode)
       setStatusMessage(mode === 'facial'
-        ? 'Automatic facial attendance is active for today. Manual attendance is now disabled.'
+        ? 'Automatic facial attendance is active for today. Manual attendance availability follows TAFI Admin’s setting.'
         : 'Manual attendance is active for today.')
     }
     setIsSavingMode(false)
@@ -666,14 +676,6 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
     setErrorMessage('')
   }
 
-  const todayLabel = new Intl.DateTimeFormat(undefined, {
-    timeZone: 'Asia/Manila',
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  }).format(new Date(`${attendanceDate}T00:00:00+08:00`))
-
   const cameraActions = (
     <div className="branch-face-camera-actions">
       {isCameraReady ? (
@@ -720,24 +722,51 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
           <h2>Automatic Facial Attendance</h2>
           <p>Scan the required shift IN and OUT times. Attendance updates only after a complete shift pair.</p>
         </div>
-        <div className="branch-face-date">
-          <span>Attendance date</span>
-          <strong>{todayLabel}</strong>
-        </div>
+        {tabletLayout ? (
+          <div className="branch-face-date">
+            <span>Attendance date</span>
+            <strong>{todayLabel}</strong>
+          </div>
+        ) : (
+          <label className="branch-face-date">
+            <span>Attendance date</span>
+            <input
+              type="date"
+              value={attendanceDate}
+              max={getManilaDateKey()}
+              aria-label="Select attendance date"
+              disabled={isLoading}
+              onChange={(event) => {
+                if (!event.target.value) return
+                setIsLoading(true)
+                setErrorMessage('')
+                setStatusMessage('')
+                setAttendanceRecords([])
+                setFacialAttendanceProgress([])
+                setAttendanceDate(event.target.value)
+              }}
+            />
+            <strong>{todayLabel}</strong>
+          </label>
+        )}
       </header>
 
       {!tabletLayout && (
         <div className="branch-face-mode-panel">
           <div>
-            <h3>Choose attendance method for today</h3>
-            <p>Only one method can be used for today. Automatic mode blocks manual attendance entry.</p>
+            <h3>{isViewingPastDate ? 'Historical attendance · View only' : 'Choose tablet attendance method for today'}</h3>
+            <p>
+              {isViewingPastDate
+                ? 'Attendance settings cannot be changed for a previous date.'
+                : 'This controls tablet facial scanning. Manual attendance availability is controlled separately by TAFI Admin.'}
+            </p>
           </div>
           <div className="branch-face-mode-toggle" role="group" aria-label="Attendance method">
             <button
               type="button"
               className={attendanceMode === 'manual' ? 'active' : ''}
               aria-pressed={attendanceMode === 'manual'}
-              disabled={isLoading || isSavingMode || isAttendancePeriodLocked || !manualAttendanceEnabled}
+              disabled={isLoading || isSavingMode || isAttendancePeriodLocked || !manualAttendanceEnabled || isViewingPastDate}
               onClick={() => changeAttendanceMode('manual')}
             >
               Manual
@@ -746,7 +775,7 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
               type="button"
               className={attendanceMode === 'facial' ? 'active' : ''}
               aria-pressed={attendanceMode === 'facial'}
-              disabled={isLoading || isSavingMode || isAttendancePeriodLocked}
+              disabled={isLoading || isSavingMode || isAttendancePeriodLocked || isViewingPastDate}
               onClick={() => changeAttendanceMode('facial')}
             >
               {isSavingMode ? <LoaderCircle size={16} className="spin" /> : <ScanFace size={16} />}
