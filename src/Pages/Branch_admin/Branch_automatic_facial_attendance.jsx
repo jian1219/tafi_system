@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, ScanFace, Send, Trash2 } from 'lucide-react'
+import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, LogOut, ScanFace, Send, Trash2 } from 'lucide-react'
 import {
   cancelBranchFacialEnrollmentRequest,
   claimBranchFacialEnrollmentRequest,
@@ -84,7 +84,11 @@ function formatManilaTime(value) {
   }).format(date)
 }
 
-export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLayout = false }) {
+export default function BranchAutomaticFacialAttendance({
+  branchAdmin,
+  tabletLayout = false,
+  onTabletLogout
+}) {
   const confirm = useConfirm()
   const sessionToken = branchAdmin?.session_token
   const [attendanceDate, setAttendanceDate] = useState(getManilaDateKey)
@@ -716,18 +720,13 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
 
   return (
     <section className="branch-face-attendance">
-      <header className="branch-face-header">
-        <div>
-          <p className="branch-face-eyebrow">Employee management</p>
-          <h2>Automatic Facial Attendance</h2>
-          <p>Scan the required shift IN and OUT times. Attendance updates only after a complete shift pair.</p>
-        </div>
-        {tabletLayout ? (
-          <div className="branch-face-date">
-            <span>Attendance date</span>
-            <strong>{todayLabel}</strong>
+      {!tabletLayout && (
+        <header className="branch-face-header">
+          <div>
+            <p className="branch-face-eyebrow">Employee management</p>
+            <h2>Automatic Facial Attendance</h2>
+            <p>Scan the required shift IN and OUT times. Attendance updates only after a complete shift pair.</p>
           </div>
-        ) : (
           <label className="branch-face-date">
             <span>Attendance date</span>
             <input
@@ -748,8 +747,8 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
             />
             <strong>{todayLabel}</strong>
           </label>
-        )}
-      </header>
+        </header>
+      )}
 
       {!tabletLayout && (
         <div className="branch-face-mode-panel">
@@ -801,24 +800,6 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
       <div className={`branch-face-grid${tabletLayout ? ` branch-face-grid-tablet${isTodayAttendanceVisible ? ' has-today-attendance' : ''}` : ' branch-face-grid-admin'}`}>
         {tabletLayout && (
           <section className="branch-face-card branch-face-camera-card">
-          <div className="branch-face-card-heading">
-            <div className="branch-face-card-icon"><Camera size={19} /></div>
-            <div>
-              <h3>Tablet camera</h3>
-              <p>Keep one employee in frame. Shift is assigned from the first scan; lateness starts after a 30-minute grace period.</p>
-            </div>
-            <button
-              type="button"
-              className="branch-face-today-toggle"
-              aria-label={isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
-              aria-expanded={isTodayAttendanceVisible}
-              aria-controls="branch-face-today-panel"
-              title={isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
-              onClick={() => setIsTodayAttendanceVisible((visible) => !visible)}
-            >
-              {isTodayAttendanceVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
-            </button>
-          </div>
           <div className="branch-face-tablet-camera-layout">
             <div className="branch-face-camera">
               <video
@@ -836,10 +817,59 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
                 </div>
               )}
             </div>
-            <div className="branch-face-tablet-controls">
-              {cameraActions}
-              {facialAttendanceButton}
-            </div>
+            <aside className="branch-face-tablet-controls">
+              <header className="branch-face-tablet-info-header">
+                <div>
+                  <p className="branch-face-eyebrow">Tablet attendance</p>
+                  <h2>{branchAdmin?.branch_name || 'Branch Admin'}</h2>
+                </div>
+                <div className="branch-face-tablet-header-actions">
+                  <button
+                    type="button"
+                    className="branch-face-today-toggle"
+                    aria-label={isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
+                    aria-expanded={isTodayAttendanceVisible}
+                    aria-controls="branch-face-today-panel"
+                    title={isTodayAttendanceVisible ? 'Hide today’s attendance' : 'Show today’s attendance'}
+                    onClick={() => setIsTodayAttendanceVisible((visible) => !visible)}
+                  >
+                    {isTodayAttendanceVisible
+                      ? <EyeOff size={16} aria-hidden="true" />
+                      : <Eye size={16} aria-hidden="true" />}
+                  </button>
+                  {onTabletLogout && (
+                    <button
+                      type="button"
+                      className="branch-face-tablet-signout"
+                      onClick={onTabletLogout}
+                    >
+                      <LogOut size={16} aria-hidden="true" />
+                      Sign out
+                    </button>
+                  )}
+                </div>
+              </header>
+              <section className="branch-face-tablet-info">
+                <p className="branch-face-eyebrow">Automatic facial attendance</p>
+                <h3>{todayLabel}</h3>
+                <p>Keep one employee in frame, then scan each required IN and OUT time. Attendance updates after a complete shift pair.</p>
+                <p>Shift is assigned from the first scan. Lateness starts after a 30-minute grace period.</p>
+                <strong className="branch-face-tablet-mode">
+                  {isLoading ? 'Loading attendance information…' : 'Facial attendance is active'}
+                </strong>
+              </section>
+              <div className="branch-face-tablet-controls-actions">
+                {cameraActions}
+                {facialAttendanceButton}
+              </div>
+              <aside
+                className="branch-face-card branch-face-today-panel"
+                id="branch-face-today-panel"
+                hidden={!isTodayAttendanceVisible}
+              >
+                {todayAttendanceList}
+              </aside>
+            </aside>
           </div>
           </section>
         )}
@@ -848,15 +878,6 @@ export default function BranchAutomaticFacialAttendance({ branchAdmin, tabletLay
           <section className="branch-face-card branch-face-record-card">
             {todayAttendanceList}
           </section>
-        )}
-        {tabletLayout && (
-          <aside
-            className="branch-face-card branch-face-today-panel"
-            id="branch-face-today-panel"
-            hidden={!isTodayAttendanceVisible}
-          >
-            {todayAttendanceList}
-          </aside>
         )}
       </div>
 

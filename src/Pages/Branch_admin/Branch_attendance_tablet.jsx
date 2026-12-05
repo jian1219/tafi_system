@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
 import BranchAutomaticFacialAttendance from './Branch_automatic_facial_attendance'
 import { revokeBranchAdminSession } from '../../lib/supabase'
 import useRoleSessionExpiry from '../../lib/useRoleSessionExpiry'
@@ -51,19 +50,11 @@ export default function BranchAttendanceTablet() {
 
   return (
     <main className="branch-attendance-tablet-page">
-      <header className="branch-attendance-tablet-header">
-        <div>
-          <p>Tablet attendance</p>
-          <strong>{branchAdmin?.branch_name || 'Branch Admin'}</strong>
-        </div>
-        <div className="branch-attendance-tablet-header-actions">
-          <button type="button" onClick={handleLogout}>
-            <LogOut size={17} aria-hidden="true" />
-            Sign out
-          </button>
-        </div>
-      </header>
-      <BranchAutomaticFacialAttendance branchAdmin={branchAdmin} tabletLayout />
+      <BranchAutomaticFacialAttendance
+        branchAdmin={branchAdmin}
+        tabletLayout
+        onTabletLogout={handleLogout}
+      />
     </main>
   )
 }

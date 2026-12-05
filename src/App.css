@@ -14502,25 +14502,24 @@ fieldset.employee-emergency-contact-box {
 }
 
 .branch-face-grid-tablet.has-today-attendance {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.38fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
 .branch-face-grid-tablet .branch-face-camera-card {
   display: grid;
   min-height: 0;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
-  grid-column: 1;
+  grid-column: 1 / -1;
 }
 
 .branch-face-grid-tablet .branch-face-today-panel {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: 100%;
-  grid-column: 2;
-  grid-row: 1;
+  max-height: 42%;
+  flex: 0 1 42%;
   overflow: hidden;
 }
 
@@ -14546,13 +14545,14 @@ fieldset.employee-emergency-contact-box {
 }
 
 .branch-face-grid-tablet.has-today-attendance .branch-face-today-panel {
-  max-height: 100%;
+  max-height: 42%;
 }
 
 .branch-face-grid-tablet .branch-face-tablet-camera-layout {
   display: grid;
   min-height: 0;
-  grid-template-columns: minmax(0, 7fr) minmax(220px, 3fr);
+  height: 100%;
+  grid-template-columns: minmax(0, 0.95fr) minmax(320px, 1.05fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 18px;
   align-items: stretch;
@@ -14562,7 +14562,7 @@ fieldset.employee-emergency-contact-box {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: clamp(280px, 45vh, 520px);
+  min-height: 0;
   aspect-ratio: auto;
 }
 
@@ -14571,14 +14571,105 @@ fieldset.employee-emergency-contact-box {
 }
 
 .branch-face-grid-tablet .branch-face-tablet-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-height: 0;
-  align-content: center;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px;
+  padding: 18px;
   border-left: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #f8fafc;
+}
+
+.branch-face-tablet-info-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.branch-face-tablet-info-header h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(1.05rem, 2vw, 1.45rem);
+}
+
+.branch-face-tablet-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.branch-face-tablet-signout {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.branch-face-tablet-signout:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.branch-face-tablet-info {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: center;
+  gap: 10px;
+  padding: 14px 4px;
+}
+
+.branch-face-tablet-info h3 {
+  margin: 0;
+  color: #10233f;
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+}
+
+.branch-face-tablet-info p:not(.branch-face-eyebrow) {
+  margin: 0;
+  color: #475569;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.branch-face-tablet-mode {
+  color: #0f766e;
+  font-size: 0.84rem;
+}
+
+.branch-face-tablet-controls-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.branch-face-tablet-controls-actions .branch-face-camera-actions {
+  display: grid;
+}
+
+.branch-face-tablet-controls-actions .branch-face-primary-button,
+.branch-face-tablet-controls-actions .branch-face-secondary-button {
+  width: 100%;
+  min-height: 48px;
 }
 
 .branch-face-grid-tablet .branch-face-privacy-note {
@@ -15059,21 +15150,18 @@ fieldset.employee-emergency-contact-box {
     grid-template-columns: 1fr;
   }
 
-  .branch-face-grid-tablet {
+  .branch-face-grid-tablet,
+  .branch-face-grid-tablet.has-today-attendance {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .branch-face-grid-tablet.has-today-attendance {
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
-  }
-
   .branch-face-grid-tablet .branch-face-camera-card {
-    grid-column: 1;
+    grid-column: 1 / -1;
   }
 
   .branch-face-grid-tablet .branch-face-today-panel {
-    grid-column: 2;
-    grid-row: 1;
+    grid-column: auto;
+    grid-row: auto;
   }
 
   .branch-face-enroll-controls {
@@ -15167,6 +15255,20 @@ fieldset.employee-emergency-contact-box {
     height: auto;
     min-height: 220px;
     aspect-ratio: 16 / 9;
+  }
+
+  .branch-face-grid-tablet .branch-face-tablet-camera-layout {
+    height: auto;
+  }
+
+  .branch-face-grid-tablet .branch-face-tablet-controls {
+    overflow: visible;
+    border-left: 0;
+    padding: 16px 0 0;
+  }
+
+  .branch-face-tablet-controls-actions {
+    margin-top: 0;
   }
 
   .branch-face-enroll-controls > button {
