@@ -320,7 +320,11 @@ export default function AccountantDashboard() {
 						<AccountantRefundReplacement sessionToken={accountant.session_token} />
 					)}
 					{activePage === 'tafi-cdj' && (
-						<AccountantTafiCDJ sessionToken={accountant.session_token} />
+						<AccountantTafiCDJ
+							sessionToken={accountant.session_token}
+							canEditEntries
+							canDeleteEntries
+						/>
 					)}
 					{activePage === 'ap-subsidiary-ledger' && (
 						<AccountantAPSubsidiaryLedger sessionToken={accountant.session_token} />

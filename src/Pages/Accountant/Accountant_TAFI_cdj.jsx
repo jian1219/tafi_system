@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import {
   createAccountantTafiCDJEntry,
-  listAccountantTafiCDJEntries
+  deleteAccountantTafiCDJEntry,
+  listAccountantTafiCDJEntries,
+  updateAccountantTafiCDJEntry
 } from '../../lib/supabase'
 
 const accountTitles = [
@@ -64,6 +67,7 @@ const amountFields = [
 ]
 
 const createEmptyEntry = () => ({
+  date: getManilaDateKey(),
   refNo: '',
   disbursementVoucherNo: '',
   description: '',
@@ -94,6 +98,7 @@ const formatCurrency = (amount) => Number(amount).toLocaleString('en-PH', {
 })
 
 const getAmountInCents = (amount) => Math.round(Number(amount) * 100)
+const getAmountInputValue = (amount) => Number(amount).toFixed(2)
 
 const formatDate = (dateKey) => new Date(`${dateKey}T12:00:00`).toLocaleDateString(undefined, {
   month: 'short',
@@ -105,18 +110,26 @@ export default function AccountantTafiCDJ({
   sessionToken,
   createEntry = createAccountantTafiCDJEntry,
   listEntries = listAccountantTafiCDJEntries,
+  updateEntry = updateAccountantTafiCDJEntry,
+  deleteEntry = deleteAccountantTafiCDJEntry,
   sessionRoleLabel = 'Accountant',
-  readOnly = false
+  readOnly = false,
+  canEditEntries = false,
+  canDeleteEntries = false
 }) {
+  const confirm = useConfirm()
   const [entries, setEntries] = useState([])
   const [form, setForm] = useState(createEmptyEntry)
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [deletingEntryId, setDeletingEntryId] = useState('')
+  const [editingEntryId, setEditingEntryId] = useState('')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState(() => getManilaDateKey().slice(0, 7))
   const [selectedAccountTitle, setSelectedAccountTitle] = useState('')
+  const hasEntryActions = !readOnly && (canEditEntries || canDeleteEntries)
   const currentDate = getManilaDateKey()
   const total = amountFields.reduce((sum, { name }) => sum + (Number(form[name]) || 0), 0)
   const monthEntries = useMemo(
@@ -186,6 +199,15 @@ export default function AccountantTafiCDJ({
     setError('')
     setMessage('')
 
+    const isUpdating = Boolean(editingEntryId)
+    if (!form.date) {
+      setError('Select a date for the Cash Disbursement Journal entry.')
+      return
+    }
+    if (isUpdating && typeof updateEntry !== 'function') {
+      setError('Updating TAFI Cash Disbursement Journal entries is not available for this account.')
+      return
+    }
     const amounts = Object.fromEntries(
       amountFields.map(({ name }) => [name, Number(form[name])])
     )
@@ -203,29 +225,101 @@ export default function AccountantTafiCDJ({
     }
 
     setIsSaving(true)
-    const { error: saveError } = await createEntry(sessionToken, {
+    const entry = {
       ...form,
       ...amounts
-    })
+    }
+    const { error: saveError } = isUpdating
+      ? await updateEntry(sessionToken, editingEntryId, entry)
+      : await createEntry(sessionToken, entry)
     if (saveError) {
       setError(saveError.message)
       setIsSaving(false)
       return
     }
 
-    setForm(createEmptyEntry())
     setIsFormOpen(false)
+    setEditingEntryId('')
+    setSelectedMonth(form.date.slice(0, 7))
+    setForm(createEmptyEntry())
     const { data, error: loadError } = await listEntries(sessionToken)
     setIsSaving(false)
     if (loadError) {
-      setError(`Entry saved, but the journal could not refresh: ${loadError.message}`)
+      setError(`Entry ${isUpdating ? 'updated' : 'saved'}, but the journal could not refresh: ${loadError.message}`)
       setStatus('error')
       return
     }
 
     setEntries(data ?? [])
     setStatus('ready')
-    setMessage('TAFI Cash Disbursement Journal entry saved.')
+    setMessage(`TAFI Cash Disbursement Journal entry ${isUpdating ? 'updated' : 'saved'}.`)
+  }
+
+  const handleEdit = (entry) => {
+    setEditingEntryId(entry.id)
+    setIsFormOpen(false)
+    setForm({
+      date: entry.date,
+      refNo: entry.ref_no ?? '',
+      disbursementVoucherNo: entry.disbursement_voucher_no ?? '',
+      description: entry.description ?? '',
+      accountTitle: entry.account_titles ?? '',
+      payeeSupplier: entry.payee_supplier ?? '',
+      tin: entry.tin ?? '',
+      cash: getAmountInputValue(entry.cash),
+      bankTransfer: getAmountInputValue(entry.bank_transfer),
+      gcash: getAmountInputValue(entry.gcash),
+      cwt: getAmountInputValue(entry.cwt)
+    })
+    setSelectedMonth(entry.date.slice(0, 7))
+    setError('')
+    setMessage('')
+  }
+
+  const cancelEdit = () => {
+    setEditingEntryId('')
+    setForm(createEmptyEntry())
+    setError('')
+    setMessage('')
+  }
+
+  const handleDelete = async (entry) => {
+    if (!await confirm({
+      title: 'Delete this TAFI Cash Disbursement Journal entry?',
+      message: `Delete this TAFI Cash Disbursement Journal entry for ${formatDate(entry.date)} (${entry.payee_supplier}, ${formatCurrency(entry.total)})? This cannot be undone.`,
+      confirmLabel: 'Delete'
+    })) {
+      return
+    }
+    if (typeof deleteEntry !== 'function') {
+      setError('Deleting TAFI Cash Disbursement Journal entries is not available for this account.')
+      setMessage('')
+      return
+    }
+
+    setError('')
+    setMessage('')
+    setDeletingEntryId(entry.id)
+    const { error: deleteError } = await deleteEntry(sessionToken, entry.id)
+    if (deleteError) {
+      setError(deleteError.message)
+      setDeletingEntryId('')
+      return
+    }
+
+    const { data, error: loadError } = await listEntries(sessionToken)
+    setDeletingEntryId('')
+    if (editingEntryId === entry.id) cancelEdit()
+    if (loadError) {
+      setEntries((current) => current.filter((item) => item.id !== entry.id))
+      setError(`Entry deleted, but the journal could not refresh: ${loadError.message}`)
+      setStatus('error')
+      return
+    }
+
+    setEntries(data ?? [])
+    setStatus('ready')
+    setMessage('TAFI Cash Disbursement Journal entry deleted.')
   }
 
   return (
@@ -243,7 +337,7 @@ export default function AccountantTafiCDJ({
         {!readOnly && <button
           type="button"
           className="branch-cdj-add-entry"
-          disabled={isSaving}
+          disabled={isSaving || Boolean(deletingEntryId) || Boolean(editingEntryId)}
           aria-expanded={isFormOpen}
           aria-controls="tafi-cdj-entry-form"
           onClick={() => {
@@ -260,15 +354,51 @@ export default function AccountantTafiCDJ({
         </button>}
       </header>
 
-      {!readOnly && <form
+      {!readOnly && <div
+        className={editingEntryId ? 'accountant-cdj-edit-backdrop' : ''}
+        hidden={!isFormOpen && !editingEntryId}
+      >
+      <form
         id="tafi-cdj-entry-form"
-        className="branch-cdj-form"
-        hidden={!isFormOpen}
+        className={`branch-cdj-form${editingEntryId ? ' accountant-cdj-edit-dialog' : ''}`}
+        role={editingEntryId ? 'dialog' : undefined}
+        aria-modal={editingEntryId ? 'true' : undefined}
+        aria-labelledby={editingEntryId ? 'accountant-tafi-cdj-edit-title' : undefined}
+        hidden={!isFormOpen && !editingEntryId}
+        onKeyDown={(event) => {
+          if (editingEntryId && event.key === 'Escape' && !isSaving) cancelEdit()
+        }}
         onSubmit={handleSubmit}
       >
+        {editingEntryId && (
+          <header className="accountant-cdj-edit-heading">
+            <div>
+              <p className="employee-info-eyebrow">TAFI</p>
+              <h4 id="accountant-tafi-cdj-edit-title">Edit TAFI Cash Disbursement Entry</h4>
+            </div>
+            <button
+              type="button"
+              className="accountant-cdj-edit-close"
+              aria-label="Close TAFI Cash Disbursement Journal edit dialog"
+              onClick={cancelEdit}
+              disabled={isSaving}
+              autoFocus
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
+        )}
+        {editingEntryId && error && <p className="cash-advance-message error" role="alert">{error}</p>}
+        {editingEntryId && message && <p className="cash-advance-message" role="status">{message}</p>}
         <label className="branch-cdj-field">
           <span>Date</span>
-          <input type="date" value={currentDate} readOnly />
+          <input
+            type="date"
+            value={editingEntryId ? form.date : currentDate}
+            onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))}
+            readOnly={!editingEntryId}
+            required
+          />
         </label>
         <label className="branch-cdj-field">
           <span>Check / Ref No.</span>
@@ -345,16 +475,26 @@ export default function AccountantTafiCDJ({
           <span>Total</span>
           <strong>{formatCurrency(total)}</strong>
         </div>
-        <button type="submit" disabled={isSaving || status !== 'ready'}>
-          {isSaving ? 'Saving…' : 'Save Entry'}
+        <button type="submit" disabled={isSaving || Boolean(deletingEntryId) || status !== 'ready'}>
+          {isSaving ? (editingEntryId ? 'Updating…' : 'Saving…') : (editingEntryId ? 'Update Entry' : 'Save Entry')}
         </button>
-      </form>}
+        {editingEntryId && (
+          <button
+            type="button"
+            disabled={isSaving || Boolean(deletingEntryId)}
+            onClick={cancelEdit}
+          >
+            Cancel
+          </button>
+        )}
+      </form>
+      </div>}
 
       {status === 'loading' && (
         <p className="cash-advance-message" role="status">Loading TAFI Cash Disbursement Journal…</p>
       )}
-      {error && <p className="cash-advance-message error" role="alert">{error}</p>}
-      {message && <p className="cash-advance-message" role="status">{message}</p>}
+      {!(editingEntryId && !readOnly) && error && <p className="cash-advance-message error" role="alert">{error}</p>}
+      {!(editingEntryId && !readOnly) && message && <p className="cash-advance-message" role="status">{message}</p>}
 
       <div className="cash-advance-history-heading">
         <div>
@@ -400,6 +540,7 @@ export default function AccountantTafiCDJ({
               <th>GCash</th>
               <th>CWT</th>
               <th>Total</th>
+              {hasEntryActions && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -421,11 +562,39 @@ export default function AccountantTafiCDJ({
                 <td>{formatCurrency(entry.gcash)}</td>
                 <td>{formatCurrency(entry.cwt)}</td>
                 <td><strong>{formatCurrency(entry.total)}</strong></td>
+                {hasEntryActions && (
+                  <td>
+                    {canEditEntries && (
+                      <button
+                        type="button"
+                        className="branch-cdj-row-edit"
+                        aria-label={`Edit TAFI CDJ entry for ${entry.payee_supplier} on ${formatDate(entry.date)}`}
+                        title="Edit TAFI CDJ entry"
+                        disabled={isSaving || Boolean(deletingEntryId)}
+                        onClick={() => handleEdit(entry)}
+                      >
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                    {canDeleteEntries && (
+                      <button
+                        type="button"
+                        className="branch-cdj-row-delete"
+                        aria-label={`${deletingEntryId === entry.id ? 'Deleting' : 'Delete'} TAFI CDJ entry for ${entry.payee_supplier} on ${formatDate(entry.date)}`}
+                        title={deletingEntryId === entry.id ? 'Deleting TAFI CDJ entry' : 'Delete TAFI CDJ entry'}
+                        disabled={isSaving || Boolean(deletingEntryId)}
+                        onClick={() => handleDelete(entry)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             )))}
             {status === 'ready' && filteredEntries.length === 0 && (
               <tr>
-                <td className="employee-empty-state" colSpan={12}>
+                <td className="employee-empty-state" colSpan={hasEntryActions ? 13 : 12}>
                   {selectedAccountTitle
                     ? `No ${selectedAccountTitle} entries for the selected month.`
                     : 'No TAFI cash disbursement entries for the selected month.'}
@@ -446,6 +615,7 @@ export default function AccountantTafiCDJ({
                     )}
                   </strong>
                 </td>
+                {hasEntryActions && <td />}
               </tr>
             )}
           </tbody>

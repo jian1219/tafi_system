@@ -3006,6 +3006,47 @@ export async function createAccountantTafiCDJEntry(sessionToken, entry) {
   }
 }
 
+export async function updateAccountantTafiCDJEntry(sessionToken, entryId, entry) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_update_tafi_cdj_entry', {
+      p_session_token: sessionToken,
+      p_entry_id: entryId,
+      p_date: entry.date,
+      p_ref_no: entry.refNo,
+      p_disbursement_voucher_no: entry.disbursementVoucherNo,
+      p_description: entry.description,
+      p_account_titles: entry.accountTitle,
+      p_payee_supplier: entry.payeeSupplier,
+      p_tin: entry.tin,
+      p_cash: entry.cash,
+      p_bank_transfer: entry.bankTransfer,
+      p_gcash: entry.gcash,
+      p_cwt: entry.cwt
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the TAFI Cash Disbursement Journal entry.')
+    }
+  }
+}
+
+export async function deleteAccountantTafiCDJEntry(sessionToken, entryId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_delete_tafi_cdj_entry', {
+      p_session_token: sessionToken,
+      p_entry_id: entryId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the TAFI Cash Disbursement Journal entry.')
+    }
+  }
+}
+
 export async function listAccountantTafiCDJEntries(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()
