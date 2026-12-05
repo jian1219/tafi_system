@@ -9831,6 +9831,45 @@ fieldset.employee-emergency-contact-box {
   box-shadow: 0 11px 22px rgba(23, 108, 96, 0.24);
 }
 
+.tablet-install-actions {
+  margin-top: 16px;
+}
+
+.tablet-install-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #176c60;
+  border-radius: 11px;
+  background: #fff;
+  color: #176c60;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.tablet-install-button:hover {
+  border-color: #125b51;
+  background: #f1f8f5;
+  color: #125b51;
+}
+
+.tablet-install-button:focus-visible {
+  outline: 3px solid rgba(49, 144, 120, 0.28);
+  outline-offset: 3px;
+}
+
+.tablet-install-message {
+  margin: 10px 0 0;
+  color: #56716b;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
 .role-login-page .login-button:focus-visible,
 .role-login-page .back-link:focus-visible {
   outline: 3px solid rgba(49, 144, 120, 0.28);
@@ -14433,7 +14472,7 @@ fieldset.employee-emergency-contact-box {
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
 }
 
 .branch-face-today-table {
