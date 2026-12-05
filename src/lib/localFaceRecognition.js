@@ -3,6 +3,7 @@ const HUMAN_SCRIPT_URL = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${HUMAN
 const HUMAN_MODEL_BASE_PATH = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${HUMAN_VERSION}/models/`
 
 let humanPromise
+const faceDetectionLocks = new WeakMap()
 
 function getHumanConstructor() {
   const humanGlobal = window.Human
@@ -67,6 +68,7 @@ export function loadLocalFaceRecognizer() {
         face: {
           enabled: true,
           detector: { enabled: true },
+          mesh: { enabled: true },
           description: { enabled: true }
         },
         body: { enabled: false },
@@ -85,19 +87,45 @@ export function loadLocalFaceRecognizer() {
 }
 
 export async function readFaceEmbedding(human, imageSource) {
-  const result = await human.detect(imageSource)
-  if (result.face.length !== 1) {
-    throw new Error(result.face.length === 0
-      ? 'No face was detected. Center the employee in the camera and try again.'
-      : 'More than one face was detected. Make sure only the employee is in view.')
+  const result = await detectWithHuman(human, imageSource)
+  return getFaceEmbedding(getSingleDetectedFace(result))
+}
+
+export async function readFaceCaptureSample(human, imageSource) {
+  const result = await detectWithHuman(human, imageSource)
+  const face = getSingleDetectedFace(result)
+  const yaw = face.rotation?.angle?.yaw
+  if (!Number.isFinite(yaw)) {
+    throw new Error('The face model could not measure head direction. Look toward the camera and try again.')
+  }
+  return {
+    embedding: getFaceEmbedding(face),
+    yaw
+  }
+}
+
+export async function readFaceBoundingBox(human, imageSource) {
+  const result = await detectWithHuman(human, imageSource)
+  if (result.face.length !== 1) return null
+
+  const coordinates = Array.from(result.face[0].boxRaw ?? [], (value) => Number(value))
+  if (coordinates.length !== 4 || coordinates.some((value) => !Number.isFinite(value))) {
+    return null
   }
 
-  const embedding = result.face[0].embedding
-  if (!embedding?.length) {
-    throw new Error('The face model could not create a usable face template.')
-  }
+  const [x, y, width, height] = coordinates
+  const left = Math.max(0, x)
+  const top = Math.max(0, y)
+  const right = Math.min(1, x + width)
+  const bottom = Math.min(1, y + height)
+  if (right <= left || bottom <= top) return null
 
-  return normalizeEmbedding(Array.from(embedding, Number))
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top
+  }
 }
 
 export function combineFaceEmbeddings(embeddings) {
@@ -150,4 +178,39 @@ function normalizeEmbedding(embedding) {
   const magnitude = Math.sqrt(embedding.reduce((sum, value) => sum + value * value, 0))
   if (magnitude === 0) throw new Error('The face model returned an empty template.')
   return embedding.map((value) => value / magnitude)
+}
+
+function getSingleDetectedFace(result) {
+  if (result.face.length !== 1) {
+    throw new Error(result.face.length === 0
+      ? 'No face was detected. Center the employee in the camera and try again.'
+      : 'More than one face was detected. Make sure only the employee is in view.')
+  }
+  return result.face[0]
+}
+
+function getFaceEmbedding(face) {
+  if (!face.embedding?.length) {
+    throw new Error('The face model could not create a usable face template.')
+  }
+  return normalizeEmbedding(Array.from(face.embedding, Number))
+}
+
+async function detectWithHuman(human, imageSource) {
+  while (faceDetectionLocks.has(human)) {
+    await faceDetectionLocks.get(human)
+  }
+
+  let releaseLock
+  const lock = new Promise((resolve) => {
+    releaseLock = resolve
+  })
+  faceDetectionLocks.set(human, lock)
+
+  try {
+    return await human.detect(imageSource)
+  } finally {
+    releaseLock()
+    if (faceDetectionLocks.get(human) === lock) faceDetectionLocks.delete(human)
+  }
 }

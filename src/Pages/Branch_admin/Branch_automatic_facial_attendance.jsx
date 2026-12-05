@@ -21,9 +21,16 @@ import {
   combineFaceEmbeddings,
   findFaceMatch,
   loadLocalFaceRecognizer,
+  readFaceBoundingBox,
+  readFaceCaptureSample,
   readFaceEmbedding
 } from '../../lib/localFaceRecognition'
 import { getBranchEmployees } from './branchEmployees'
+
+const FACE_CENTER_MAX_YAW = 0.18
+const FACE_SIDE_MIN_YAW = 0.2
+const FACE_SIDE_MAX_YAW = 0.7
+const FACE_CAPTURE_TIMEOUT_MS = 10_000
 
 const nextFacialScanLabels = {
   IN_SHIFT_1: 'Next: IN for shift 1',
@@ -84,6 +91,22 @@ function formatManilaTime(value) {
   }).format(date)
 }
 
+function getFaceOverlayViewBox(sourceWidth, sourceHeight, frameWidth, frameHeight) {
+  if (!sourceWidth || !sourceHeight || !frameWidth || !frameHeight) {
+    return `0 0 ${sourceWidth || 1} ${sourceHeight || 1}`
+  }
+
+  const sourceAspect = sourceWidth / sourceHeight
+  const frameAspect = frameWidth / frameHeight
+  if (frameAspect > sourceAspect) {
+    const visibleHeight = sourceWidth / frameAspect
+    return `0 ${(sourceHeight - visibleHeight) / 2} ${sourceWidth} ${visibleHeight}`
+  }
+
+  const visibleWidth = sourceHeight * frameAspect
+  return `${(sourceWidth - visibleWidth) / 2} 0 ${visibleWidth} ${sourceHeight}`
+}
+
 export default function BranchAutomaticFacialAttendance({
   branchAdmin,
   tabletLayout = false,
@@ -101,8 +124,10 @@ export default function BranchAutomaticFacialAttendance({
   }).format(new Date(`${attendanceDate}T00:00:00+08:00`))
   const isViewingPastDate = !tabletLayout && attendanceDate < getManilaDateKey()
   const videoRef = useRef(null)
+  const cameraFrameRef = useRef(null)
   const streamRef = useRef(null)
   const humanRef = useRef(null)
+  const [liveFaceOverlay, setLiveFaceOverlay] = useState(null)
   const [employees, setEmployees] = useState([])
   const [templates, setTemplates] = useState([])
   const [attendanceRecords, setAttendanceRecords] = useState([])
@@ -198,7 +223,7 @@ export default function BranchAutomaticFacialAttendance({
                         </small>
                       )}
                       {progress?.late_minutes > 0 && (
-                        <small className="branch-face-table-progress">Total late: {progress.late_minutes} minutes (after 30-minute grace)</small>
+                        <small className="branch-face-table-progress">Total late: {progress.late_minutes} minutes (no grace period)</small>
                       )}
                     </td>
                   </tr>
@@ -401,6 +426,58 @@ export default function BranchAutomaticFacialAttendance({
     streamRef.current?.getTracks().forEach((track) => track.stop())
   }, [])
 
+  useEffect(() => {
+    if (!isCameraReady || !humanRef.current) {
+      setLiveFaceOverlay(null)
+      return undefined
+    }
+
+    let isCurrent = true
+    let timerId
+    const trackLiveFace = async () => {
+      if (!isCurrent) return
+      try {
+        const video = videoRef.current
+        if (!video || video.readyState < 2) {
+          setLiveFaceOverlay(null)
+          return
+        }
+
+        const box = await readFaceBoundingBox(humanRef.current, video)
+        if (!isCurrent) return
+        const { width: frameWidth, height: frameHeight } =
+          cameraFrameRef.current?.getBoundingClientRect() ?? {}
+        setLiveFaceOverlay(box ? {
+          box,
+          sourceWidth: video.videoWidth,
+          sourceHeight: video.videoHeight,
+          viewBox: getFaceOverlayViewBox(
+            video.videoWidth,
+            video.videoHeight,
+            frameWidth,
+            frameHeight
+          )
+        } : null)
+        setErrorMessage((current) =>
+          current.startsWith('Live face tracking failed:') ? '' : current
+        )
+      } catch (error) {
+        if (!isCurrent) return
+        setLiveFaceOverlay(null)
+        const detail = error instanceof Error ? error.message : 'Unknown face model error.'
+        setErrorMessage(`Live face tracking failed: ${detail}`)
+      } finally {
+        if (isCurrent) timerId = window.setTimeout(trackLiveFace, 650)
+      }
+    }
+
+    trackLiveFace()
+    return () => {
+      isCurrent = false
+      window.clearTimeout(timerId)
+    }
+  }, [isCameraReady])
+
   const startCamera = async () => {
     setErrorMessage('')
     setStatusMessage('')
@@ -478,16 +555,83 @@ export default function BranchAutomaticFacialAttendance({
     }
 
     const embeddings = []
-    const capturePrompts = [
-      'Capture 1 of 3: look straight at the camera…',
-      'Capture 2 of 3: turn slightly to the left…',
-      'Capture 3 of 3: turn slightly to the right…'
-    ]
-    for (let index = 0; index < 3; index += 1) {
-      if (index > 0) await new Promise((resolve) => window.setTimeout(resolve, 600))
-      setStatusMessage(capturePrompts[index])
-      embeddings.push(await readFaceEmbedding(humanRef.current, videoRef.current))
+    const isCentered = (yaw) => Math.abs(yaw) <= FACE_CENTER_MAX_YAW
+    const isSideView = (yaw) =>
+      Math.abs(yaw) >= FACE_SIDE_MIN_YAW && Math.abs(yaw) <= FACE_SIDE_MAX_YAW
+    const captureStablePose = async (prompt, isPoseValid) => {
+      const deadline = Date.now() + FACE_CAPTURE_TIMEOUT_MS
+      let stableFrames = 0
+      let previousYaw = null
+      let lastDetectionIssue = ''
+
+      while (Date.now() < deadline) {
+        let sample
+        try {
+          sample = await readFaceCaptureSample(humanRef.current, videoRef.current)
+        } catch (error) {
+          const message = error instanceof Error ? error.message : ''
+          const isTemporaryFaceDetectionIssue = message.startsWith('No face was detected.')
+            || message.startsWith('More than one face was detected.')
+          if (!isTemporaryFaceDetectionIssue) throw error
+          lastDetectionIssue = message
+          stableFrames = 0
+          previousYaw = null
+          setStatusMessage(`${prompt} Keep only the employee in view and hold still.`)
+          await new Promise((resolve) => window.setTimeout(resolve, 250))
+          continue
+        }
+
+        const isPoseSteady = previousYaw === null || Math.abs(sample.yaw - previousYaw) <= 0.12
+        if (isPoseValid(sample.yaw) && isPoseSteady) {
+          stableFrames += 1
+          previousYaw = sample.yaw
+          setStatusMessage(stableFrames >= 2
+            ? `${prompt} Position confirmed.`
+            : `${prompt} Hold still while the camera confirms your position.`)
+          if (stableFrames >= 2) return sample
+        } else {
+          stableFrames = 0
+          previousYaw = isPoseValid(sample.yaw) ? sample.yaw : null
+          setStatusMessage(prompt)
+        }
+
+        await new Promise((resolve) => window.setTimeout(resolve, 250))
+      }
+
+      const visibilityTip = lastDetectionIssue
+        ? ` Last check: ${lastDetectionIssue}`
+        : ''
+      throw new Error(
+        `Could not confirm that head position within 10 seconds. Keep the whole face visible, move hair away from the eyes, nose, and mouth, and hold still.${visibilityTip}`
+      )
     }
+
+    const centerPrompts = [
+      'Step 1 of 5: look straight at the camera.',
+      'Step 3 of 5: return to the center and look straight.',
+      'Step 5 of 5: return to the center and look straight.'
+    ]
+    const firstCenter = await captureStablePose(centerPrompts[0], isCentered)
+    embeddings.push(firstCenter.embedding)
+
+    const leftSample = await captureStablePose(
+      'Step 2 of 5: turn your head slightly left and hold.',
+      isSideView
+    )
+    embeddings.push(leftSample.embedding)
+
+    const middleCenter = await captureStablePose(centerPrompts[1], isCentered)
+    embeddings.push(middleCenter.embedding)
+
+    const rightSample = await captureStablePose(
+      'Step 4 of 5: turn your head slightly right and hold.',
+      (yaw) => isSideView(yaw) && Math.sign(yaw) !== Math.sign(leftSample.yaw)
+    )
+    embeddings.push(rightSample.embedding)
+
+    const finalCenter = await captureStablePose(centerPrompts[2], isCentered)
+    embeddings.push(finalCenter.embedding)
+
     return combineFaceEmbeddings(embeddings)
   }
 
@@ -606,8 +750,10 @@ export default function BranchAutomaticFacialAttendance({
     setErrorMessage('')
     setStatusMessage('Checking the face on this tablet…')
     let hasProcessedResult = false
+    let failureStage = 'read the face from the camera'
     try {
       const embedding = await readFaceEmbedding(humanRef.current, videoRef.current)
+      failureStage = 'load the enrolled face profiles from Supabase'
       const { data: faceTemplates, error: templatesError } = await listBranchFaceTemplates(sessionToken)
       if (templatesError) throw templatesError
       const match = findFaceMatch(humanRef.current, embedding, faceTemplates ?? [])
@@ -624,6 +770,7 @@ export default function BranchAutomaticFacialAttendance({
         return
       }
 
+      failureStage = 'save the attendance punch'
       const { data, error } = await markBranchFacialAttendance(
         sessionToken,
         attendanceDate,
@@ -655,7 +802,7 @@ export default function BranchAutomaticFacialAttendance({
       )
       const nextAction = nextFacialScanLabels[progressAfterScan?.next_action]
       const lateMessage = progressAfterScan?.late_minutes > 0
-        ? ` Total late: ${progressAfterScan.late_minutes} minutes after the 30-minute grace period.`
+        ? ` Total late: ${progressAfterScan.late_minutes} minutes.`
         : ''
       setStatusMessage(
         `${employee.name}: ${facialScanResultMessages[data]}${lateMessage}${nextAction ? ` ${nextAction}.` : ''}`
@@ -664,7 +811,7 @@ export default function BranchAutomaticFacialAttendance({
       const detail = error instanceof Error ? error.message : 'Unknown error.'
       setErrorMessage(hasProcessedResult
         ? `The attendance service processed the result, but the latest state could not be refreshed: ${detail}`
-        : `Unable to record facial attendance: ${detail}`)
+        : `Could not ${failureStage}: ${detail}`)
       setStatusMessage('')
     } finally {
       setIsScanning(false)
@@ -811,7 +958,7 @@ export default function BranchAutomaticFacialAttendance({
         {tabletLayout && (
           <section className="branch-face-card branch-face-camera-card">
           <div className="branch-face-tablet-camera-layout">
-            <div className="branch-face-camera">
+            <div className="branch-face-camera" ref={cameraFrameRef}>
               <video
                 ref={videoRef}
                 className={isCameraReady ? '' : 'is-hidden'}
@@ -820,6 +967,22 @@ export default function BranchAutomaticFacialAttendance({
                 playsInline
                 aria-label="Tablet camera preview"
               />
+              {liveFaceOverlay && (
+                <svg
+                  className="branch-face-camera-detection-overlay"
+                  viewBox={liveFaceOverlay.viewBox}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x={liveFaceOverlay.box.x * liveFaceOverlay.sourceWidth}
+                    y={liveFaceOverlay.box.y * liveFaceOverlay.sourceHeight}
+                    width={liveFaceOverlay.box.width * liveFaceOverlay.sourceWidth}
+                    height={liveFaceOverlay.box.height * liveFaceOverlay.sourceHeight}
+                    rx={Math.max(8, liveFaceOverlay.sourceWidth * 0.015)}
+                  />
+                </svg>
+              )}
               {!isCameraReady && (
                 <div className="branch-face-camera-placeholder">
                   <CameraOff size={32} />
@@ -876,8 +1039,8 @@ export default function BranchAutomaticFacialAttendance({
                   <p className="branch-tablet-enrollment-code">{tabletEnrollmentRequest.employee_code}</p>
                   <p id="branch-tablet-enrollment-description">
                     Verify the employee is present and has agreed to face enrollment. {tabletEnrollmentRequest.profile_slot === 2
-                      ? 'Capture a different everyday appearance, such as their usual makeup. The tablet checks both profiles.'
-                      : 'Capture their usual everyday appearance. Keep their face centered in the camera for the three guided captures.'}
+                    ? 'Capture a different everyday appearance, such as their usual makeup. The tablet checks both profiles.'
+                    : 'Capture their usual everyday appearance.'} Follow the five guided positions from center to left and right. Keep the eyes, nose, and mouth visible; move hair away from the face.
                   </p>
                   <div className="branch-tablet-enrollment-actions">
                     {isCameraReady ? (
@@ -919,7 +1082,7 @@ export default function BranchAutomaticFacialAttendance({
                     <p className="branch-face-eyebrow">Automatic facial attendance</p>
                     <h3>{todayLabel}</h3>
                     <p>Keep one employee in frame, then scan each required IN and OUT time. Attendance updates after a complete shift pair.</p>
-                    <p>Shift is assigned from the first scan. Lateness starts after a 30-minute grace period.</p>
+                    <p>Shift is assigned from the first scan. Late minutes are counted from the scheduled shift start, with no grace period.</p>
                     <strong className="branch-face-tablet-mode">
                       {isLoading ? 'Loading attendance information…' : 'Facial attendance is active'}
                     </strong>
@@ -955,7 +1118,7 @@ export default function BranchAutomaticFacialAttendance({
             <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
             <div>
               <h3>Enroll employee appearance on tablet</h3>
-              <p>Verify the employee’s identity and consent, then capture their usual look. An alternate appearance profile can help when their everyday makeup changes.</p>
+              <p>Verify the employee’s identity and consent, then capture five steady face positions from center to left and right. Keep hair away from the eyes, nose, and mouth. An alternate appearance profile can help when their everyday look changes.</p>
             </div>
           </div>
           <div className="branch-face-enroll-controls">

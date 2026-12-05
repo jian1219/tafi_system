@@ -1360,15 +1360,10 @@ begin
     if v_now_local > v_window_end then
       raise exception 'The scan-in window for shift % has ended', v_shift_block;
     end if;
-    if v_now_local > v_shift_start + interval '30 minutes' then
-      v_late_minutes := greatest(
-        0,
-        ceil(extract(epoch from (
-          v_now_local
-          - (v_shift_start + interval '30 minutes')
-        )) / 60)::integer
-      );
-    end if;
+    v_late_minutes := greatest(
+      0,
+      ceil(extract(epoch from (v_now_local - v_shift_start)) / 60)::integer
+    );
   else
     v_punch_type := 'out';
     v_shift_block := case when v_next_punch_number = 2 then 1 else 2 end;
