@@ -849,19 +849,71 @@ export default function BranchAutomaticFacialAttendance({
                   )}
                 </div>
               </header>
-              <section className="branch-face-tablet-info">
-                <p className="branch-face-eyebrow">Automatic facial attendance</p>
-                <h3>{todayLabel}</h3>
-                <p>Keep one employee in frame, then scan each required IN and OUT time. Attendance updates after a complete shift pair.</p>
-                <p>Shift is assigned from the first scan. Lateness starts after a 30-minute grace period.</p>
-                <strong className="branch-face-tablet-mode">
-                  {isLoading ? 'Loading attendance information…' : 'Facial attendance is active'}
-                </strong>
-              </section>
-              <div className="branch-face-tablet-controls-actions">
-                {cameraActions}
-                {facialAttendanceButton}
-              </div>
+              {tabletEnrollmentRequest ? (
+                <section
+                  className="branch-tablet-enrollment-panel"
+                  aria-labelledby="branch-tablet-enrollment-title"
+                  aria-describedby="branch-tablet-enrollment-description"
+                >
+                  <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
+                  <p className="branch-face-eyebrow">Branch Admin request</p>
+                  <h2 id="branch-tablet-enrollment-title">Enroll employee face</h2>
+                  <p className="branch-tablet-enrollment-employee">{tabletEnrollmentRequest.employee_name}</p>
+                  <p className="branch-tablet-enrollment-code">{tabletEnrollmentRequest.employee_code}</p>
+                  <p id="branch-tablet-enrollment-description">
+                    Verify the employee is present and has agreed to face enrollment. Keep their face centered in the camera for the three guided captures.
+                  </p>
+                  <div className="branch-tablet-enrollment-actions">
+                    {isCameraReady ? (
+                      <button
+                        type="button"
+                        className="branch-face-primary-button"
+                        onClick={captureTabletEnrollment}
+                        disabled={isEnrolling || isCancellingTabletEnrollment}
+                      >
+                        {isEnrolling ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
+                        {isEnrolling ? 'Capturing face…' : 'Capture and enroll'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="branch-face-primary-button"
+                        onClick={startCamera}
+                        disabled={isLoadingModel || isCancellingTabletEnrollment}
+                      >
+                        {isLoadingModel ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
+                        {isLoadingModel ? 'Starting camera…' : 'Start camera'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="branch-face-secondary-button"
+                      onClick={cancelTabletEnrollment}
+                      disabled={isEnrolling || isCancellingTabletEnrollment}
+                    >
+                      {isCancellingTabletEnrollment ? <LoaderCircle size={17} className="spin" /> : null}
+                      {isCancellingTabletEnrollment ? 'Cancelling…' : 'Cancel enrollment'}
+                    </button>
+                  </div>
+                  {isEnrolling && <p className="branch-tablet-enrollment-progress" role="status">{statusMessage}</p>}
+                </section>
+              ) : (
+                <>
+                  <section className="branch-face-tablet-info">
+                    <p className="branch-face-eyebrow">Automatic facial attendance</p>
+                    <h3>{todayLabel}</h3>
+                    <p>Keep one employee in frame, then scan each required IN and OUT time. Attendance updates after a complete shift pair.</p>
+                    <p>Shift is assigned from the first scan. Lateness starts after a 30-minute grace period.</p>
+                    <strong className="branch-face-tablet-mode">
+                      {isLoading ? 'Loading attendance information…' : 'Facial attendance is active'}
+                    </strong>
+                  </section>
+                  <div className="branch-face-tablet-controls-actions">
+                    {cameraActions}
+                    {facialAttendanceButton}
+                  </div>
+                </>
+              )}
               <aside
                 className="branch-face-card branch-face-today-panel"
                 id="branch-face-today-panel"
@@ -961,59 +1013,6 @@ export default function BranchAutomaticFacialAttendance({
         </section>
       )}
 
-      {tabletLayout && tabletEnrollmentRequest && (
-        <div className="branch-tablet-enrollment-overlay">
-          <section
-            className="branch-tablet-enrollment-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="branch-tablet-enrollment-title"
-            aria-describedby="branch-tablet-enrollment-description"
-          >
-            <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
-            <p className="branch-face-eyebrow">Branch Admin request</p>
-            <h2 id="branch-tablet-enrollment-title">Enroll employee face</h2>
-            <p className="branch-tablet-enrollment-employee">{tabletEnrollmentRequest.employee_name}</p>
-            <p className="branch-tablet-enrollment-code">{tabletEnrollmentRequest.employee_code}</p>
-            <p id="branch-tablet-enrollment-description">
-              Verify the employee is present and has agreed to face enrollment. Keep their face centered for the three guided captures.
-            </p>
-            <div className="branch-tablet-enrollment-actions">
-              {isCameraReady ? (
-                <button
-                  type="button"
-                  className="branch-face-primary-button"
-                  onClick={captureTabletEnrollment}
-                  disabled={isEnrolling || isCancellingTabletEnrollment}
-                >
-                  {isEnrolling ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
-                  {isEnrolling ? 'Capturing face…' : 'Capture and enroll'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="branch-face-primary-button"
-                  onClick={startCamera}
-                  disabled={isLoadingModel || isCancellingTabletEnrollment}
-                >
-                  {isLoadingModel ? <LoaderCircle size={17} className="spin" /> : <Camera size={17} />}
-                  {isLoadingModel ? 'Starting camera…' : 'Start camera'}
-                </button>
-              )}
-              <button
-                type="button"
-                className="branch-face-secondary-button"
-                onClick={cancelTabletEnrollment}
-                disabled={isEnrolling || isCancellingTabletEnrollment}
-              >
-                {isCancellingTabletEnrollment ? <LoaderCircle size={17} className="spin" /> : null}
-                {isCancellingTabletEnrollment ? 'Cancelling…' : 'Cancel enrollment'}
-              </button>
-            </div>
-            {isEnrolling && <p className="branch-tablet-enrollment-progress" role="status">{statusMessage}</p>}
-          </section>
-        </div>
-      )}
     </section>
   )
 }
