@@ -1864,7 +1864,8 @@ export async function updateTafiAdminEmployeeProfile(sessionToken, employeeId, p
       p_philhealth_number: profile.philhealthNumber,
       p_employment_classification: profile.employmentClassification,
       p_place_of_birth: profile.placeOfBirth?.trim() || null,
-      p_employment_status: profile.employmentStatus
+      p_employment_status: profile.employmentStatus,
+      p_employment_status_date: profile.employmentStatusDate || null
     })
   } catch (error) {
     return {
@@ -1973,6 +1974,149 @@ export async function deleteTafiAdminEmployeeDocument(sessionToken, documentId) 
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to delete the employee document.')
+    }
+  }
+}
+
+export async function listTafiAdminAnnouncements(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_announcements', {
+      p_session_token: sessionToken,
+      p_limit: 100
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load announcements.')
+    }
+  }
+}
+
+export async function createTafiAdminAnnouncement(sessionToken, announcement) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_create_announcement', {
+      p_session_token: sessionToken,
+      p_body: announcement.body,
+      p_attachment_name: announcement.attachmentName,
+      p_attachment_content_type: announcement.attachmentContentType,
+      p_attachment_base64: announcement.attachmentBase64,
+      p_publish_at: announcement.publishAt
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to publish the announcement.')
+    }
+  }
+}
+
+export async function getTafiAdminAnnouncementAttachment(sessionToken, announcementId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_get_announcement_attachment', {
+      p_session_token: sessionToken,
+      p_announcement_id: announcementId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load the announcement attachment.')
+    }
+  }
+}
+
+export async function deleteTafiAdminAnnouncement(sessionToken, announcementId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_delete_announcement', {
+      p_session_token: sessionToken,
+      p_announcement_id: announcementId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the announcement.')
+    }
+  }
+}
+
+export async function listTafiConnectEmployeeAccounts(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_connect_employee_accounts', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employee accounts.')
+    }
+  }
+}
+
+export async function listTafiAdminEmployeeCashAdvanceRequests(sessionToken, employeeAccountId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_employee_cash_advance_requests', {
+      p_session_token: sessionToken,
+      p_employee_account_id: employeeAccountId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employee cash advance requests.')
+    }
+  }
+}
+
+export async function updateTafiAdminEmployeeCashAdvanceRequest(
+  sessionToken,
+  employeeAccountId,
+  requestId,
+  request
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_update_employee_cash_advance_request', {
+      p_session_token: sessionToken,
+      p_employee_account_id: employeeAccountId,
+      p_request_id: requestId,
+      p_payee: request.payee,
+      p_advance_date: request.advanceDate,
+      p_release_date: request.releaseDate || null,
+      p_ca_no: request.caNo,
+      p_department: request.department,
+      p_amount: request.amount,
+      p_purpose: request.purpose
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the cash advance request.')
+    }
+  }
+}
+
+export async function resolveTafiAdminEmployeeCashAdvanceRequest(
+  sessionToken,
+  employeeAccountId,
+  requestId,
+  action
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_resolve_employee_cash_advance_request', {
+      p_session_token: sessionToken,
+      p_employee_account_id: employeeAccountId,
+      p_request_id: requestId,
+      p_action: action
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to resolve the cash advance request.')
     }
   }
 }
@@ -2453,6 +2597,110 @@ export async function listSuperAdminBranches(email, password) {
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to load branches.')
+    }
+  }
+}
+
+export async function listSuperAdminEmployeeStaff(email, password) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('super_admin_list_employee_staff', {
+      p_super_admin_email: email.trim(),
+      p_super_admin_password: password
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employee staff accounts.')
+    }
+  }
+}
+
+export async function saveSuperAdminEmployeeAccount({
+  superAdminEmail,
+  superAdminPassword,
+  employeeId,
+  accountEmail,
+  newPassword
+}) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('super_admin_save_employee_account', {
+      p_super_admin_email: superAdminEmail.trim(),
+      p_super_admin_password: superAdminPassword,
+      p_employee_id: employeeId,
+      p_account_email: accountEmail,
+      p_new_password: newPassword || null
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to save the employee account.')
+    }
+  }
+}
+
+export async function listSuperAdminStandaloneEmployeeAccounts(email, password) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('super_admin_list_standalone_employee_accounts', {
+      p_super_admin_email: email.trim(),
+      p_super_admin_password: password
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load standalone employee accounts.')
+    }
+  }
+}
+
+export async function createSuperAdminStandaloneEmployeeAccount({
+  superAdminEmail,
+  superAdminPassword,
+  accountName,
+  accountEmail,
+  accountPassword
+}) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('super_admin_create_standalone_employee_account', {
+      p_super_admin_email: superAdminEmail.trim(),
+      p_super_admin_password: superAdminPassword,
+      p_account_name: accountName,
+      p_account_email: accountEmail,
+      p_account_password: accountPassword
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to create the standalone employee account.')
+    }
+  }
+}
+
+export async function saveSuperAdminStandaloneEmployeeAccount({
+  superAdminEmail,
+  superAdminPassword,
+  accountId,
+  accountName,
+  accountEmail,
+  newPassword
+}) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('super_admin_save_standalone_employee_account', {
+      p_super_admin_email: superAdminEmail.trim(),
+      p_super_admin_password: superAdminPassword,
+      p_account_id: accountId,
+      p_account_name: accountName,
+      p_account_email: accountEmail,
+      p_new_password: newPassword || null
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to save the standalone employee account.')
     }
   }
 }

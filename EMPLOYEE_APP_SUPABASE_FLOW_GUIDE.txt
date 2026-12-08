@@ -1,0 +1,489 @@
+TAFI EMPLOYEE APP - SUPABASE SETUP AND FLUTTER FLOW
+===================================================
+
+PURPOSE
+-------
+This guide explains how the separate Flutter employee app can sign in and
+retrieve the signed-in employee's own TAFI information. The database migration
+for employee-scoped read access is:
+
+  supabase/employee_app_data_access.sql
+
+The migration has been added to this repository but has NOT been run against
+your live Supabase project. Apply and test it in your own Supabase project
+before releasing the Flutter app.
+
+For employee-to-employee direct messages and group chats, see
+EMPLOYEE_MESSAGING_SUPABASE_GUIDE.txt and apply
+supabase/employee_app_messaging.sql after this data-access migration.
+
+For TAFI Connect announcements, apply supabase/tafi_connect_announcements.sql
+after the TAFI Admin and employee-app data-access migrations. It adds
+employee-session-scoped announcement and attachment RPCs.
+
+
+WHAT THE APP CAN READ
+---------------------
+Every employee data RPC validates the employee-app session, confirms that the
+linked employee is still active, and derives the employee ID from the session.
+The app must not send an employee ID to select whose private records to read.
+
+The available data includes:
+
+  * Full employee profile: employee name/code, login email, contact details,
+    emergency contact, government ID numbers, classification, rate, hire dates,
+    employment status, branch name/location.
+  * Profile photo.
+  * Attendance history, including date, shift, status, late minutes, and
+    deduction values.
+  * Leave-credit summary, leave request history, attachment metadata, and
+    attachment downloads.
+  * Employee documents: incident reports, investigation reports, contracts,
+    and evaluations; the app can list and download records belonging to the
+    signed-in employee.
+  * TAFI Connect announcements, including publish date/time and optional
+    image or document attachments.
+  * Current SSS, PhilHealth, and Pag-IBIG contribution amounts.
+  * Cash advance loans, repayment history, and remaining balances.
+  * HDMF loans, repayment history, and remaining balances.
+  * Weekly payroll snapshots and approved/paid payroll-run items.
+  * Overtime hours, holiday pay, other payroll additions, undertime
+    deductions, and other deductions.
+
+These are read-only endpoints. This migration does not let the employee edit
+their profile, submit leave, upload documents, or change payroll data.
+Employee documents can contain sensitive internal material. Only expose the
+document screen to employees if your organization's policy permits it.
+
+
+IMPORTANT ACCESS RULES
+----------------------
+1. Only accounts linked to an employee record with employment_status =
+   'active' can log in. Standalone employee-staff accounts are not employee
+   identities and cannot access these endpoints.
+2. This employee login is a custom RPC/session flow, separate from Supabase
+   Auth. It does not create an auth.users account or a Supabase Auth JWT. The
+   employee_app_session token is a UUID bearer token. Keep it private. The
+   database checks the token, its 12-hour expiry, and current employment
+   status on every employee-data request.
+3. If an account password changes, or the employee becomes inactive, existing
+   sessions are revoked. Expired sessions are rejected.
+4. Do not query employee_account, employee_app_session, employee data tables,
+   or document bytea fields directly from Flutter. Direct table grants remain
+   revoked; call the RPCs below.
+5. Do not put a Supabase service-role key in the Flutter app. Use the normal
+   project URL and anon/publishable key. The employee token is separately
+   passed as p_session_token to the RPC.
+6. Supabase RPCs return table results as a list of rows. A successful login
+   normally returns one row; invalid login returns no rows. A protected data
+   call with an invalid/expired session raises a database authorization error
+   (SQLSTATE 28000). A missing requested photo/document/attachment returns no
+   rows.
+7. List endpoints allow p_limit from 1 through 200 and a nonnegative
+   p_offset. Date filters are optional; if supplied, use YYYY-MM-DD. A start
+   date after the end date is rejected.
+
+
+MIGRATION ORDER
+---------------
+The required database migrations are:
+
+  1. supabase/tafi_complete_schema.sql
+       Creates core branch, employee, attendance, and payroll tables.
+  2. supabase/super_admin_employee_accounts.sql
+       Creates employee_account and Super Admin account-management RPCs.
+  3. supabase/super_admin_standalone_employee_accounts.sql
+       Adds optional standalone accounts. These accounts remain excluded from
+       employee-app login.
+  4. supabase/employee_app_authentication.sql
+       Creates employee_app_session plus employee_app_login,
+       employee_app_get_profile, and employee_app_logout.
+  5. supabase/branch_employee_contributions.sql
+       Adds employee photos, contributions, cash advance/HDMF loans and
+       payments, attendance shifts, payroll additions, and weekly snapshots.
+  6. supabase/branch_employee_leave_credits.sql
+       Adds leave requests, leave-credit adjustments, and leave-balance
+       calculations.
+  7. supabase/tafi_admin_management.sql
+       Adds TAFI Admin tables/functions required by leave and employee
+       document workflows.
+  8. supabase/branch_employee_filed_leave_requests.sql
+       Adds leave types and leave-request attachments.
+  9. supabase/branch_employee_overtime_hours.sql
+       Adds overtime records.
+ 10. supabase/branch_employee_holiday_pay.sql
+       Adds holiday pay records.
+ 11. supabase/branch_employee_other_deductions.sql
+       Adds other deductions and the weekly payroll snapshot column used for
+       that report.
+ 12. supabase/tafi_employee_documents.sql
+       Adds private employee document storage.
+ 13. supabase/employee_app_data_access.sql
+       Adds employee-session-only read RPCs for the data listed in this guide.
+ 14. supabase/employee_app_messaging.sql
+       Adds private direct/group chat tables and employee-session-scoped chat
+       RPCs. See EMPLOYEE_MESSAGING_SUPABASE_GUIDE.txt for columns and API.
+ 15. supabase/employee_app_chat_employee_photo.sql
+       Adds a chat-scoped employee-avatar RPC. Employees can load a photo only
+       for another active employee who shares an active conversation with them.
+ 16. supabase/tafi_connect_announcements.sql
+       Adds the TAFI Connect announcement table, TAFI Admin create/list/delete
+       RPCs, and employee-session-scoped list/attachment RPCs.
+ 17. supabase/tafi_connect_employee_accounts.sql
+      Adds a TAFI Admin session-validated RPC for listing employee-linked and
+      standalone employee accounts. Requires the employee account migrations.
+ 18. supabase/employee_app_cash_advance_requests.sql
+     Adds private employee-submitted cash advance requests and a TAFI Admin
+     RPC to view requests for the selected employee account.
+
+Apply the files in order, and read each SQL file's prerequisite comment.
+Existing projects may already have some migrations applied; do not blindly
+rerun older schema files against production. The data-access migration checks
+that its required tables exist and stops with a list if prerequisites are
+missing. The optional branch employee document-admin migration is not needed
+for employee-app document reading.
+
+
+TAFI CONNECT ANNOUNCEMENTS
+--------------------------
+TAFI Admin creates announcements in the TAFI Connect > Announcement section.
+The table is public.tafi_connect_announcement, but direct table access is
+revoked. Use the session-validated RPCs instead:
+
+  * TAFI Admin:
+      tafi_admin_create_announcement
+      tafi_admin_list_announcements
+      tafi_admin_get_announcement_attachment
+      tafi_admin_delete_announcement
+  * Flutter employee app:
+      employee_app_list_announcements
+      employee_app_get_announcement_attachment
+
+The announcement body is optional when an image/file is attached. Attachments
+are private, limited to 20 MB, and supported types are PDF, Word, Excel, plain
+text, JPEG, PNG, and WebP. The employee list only returns announcements whose
+publish_at timestamp has arrived; future timestamps schedule visibility. The
+Flutter app should call the list RPC, display publish_at, and fetch an
+attachment through the attachment RPC only when needed. Do not select from the
+announcement table directly.
+
+
+TAFI CONNECT EMPLOYEE ACCOUNTS
+------------------------------
+TAFI Admin can list all employee-linked and standalone accounts with
+tafi_admin_list_connect_employee_accounts(p_session_token). It returns account
+name, email, type, employee code, position, branch, employment status, and
+creation/update timestamps. It never returns a password or password hash.
+Standalone staff accounts are included and labeled separately; they are not
+linked employee identities and cannot log into the employee app.
+
+The RPC is defined by supabase/tafi_connect_employee_accounts.sql and validates
+the TAFI Admin session. The account table remains private; do not grant direct
+table access to the dashboard or query it from the browser.
+
+For employees to submit a cash advance request and for TAFI Admin to see the
+submission in that account's Cash Advance section, apply
+supabase/employee_app_cash_advance_requests.sql and follow
+EMPLOYEE_APP_CASH_ADVANCE_REQUEST_FLOW_GUIDE.txt. Employee submissions are
+stored separately from cash advances actually released and repaid.
+
+Flutter RPC contract:
+
+  employee_app_list_announcements(
+    p_session_token uuid,
+    p_limit integer = 50
+  )
+
+  Returns announcement_id, body, attachment_name,
+  attachment_content_type, attachment_size_bytes, publish_at, and created_at.
+  p_limit must be between 1 and 100. Only announcements with publish_at <= now()
+  are returned.
+
+  employee_app_get_announcement_attachment(
+    p_session_token uuid,
+    p_announcement_id uuid
+  )
+
+  Returns file_name, content_type, and file_base64 for a published announcement
+  with an attachment. Decode file_base64 and display images inline or offer
+  documents as downloads. The RPC validates the employee session and does not
+  return attachments for future announcements.
+
+
+AUTHENTICATION RPCS
+-------------------
+
+employee_app_login(p_email text, p_password text)
+  Success: one row with session_token, session_expires_at, account_id,
+  employee_id, account_email, employee_code, employee_name, branch_id,
+  branch_name, and employment_status.
+  Invalid credentials, standalone account, or non-active employee: no rows.
+
+employee_app_get_profile(p_session_token uuid)
+  Returns the current basic account/employee/branch profile and
+  session_expires_at if the token is valid and the employee is active.
+  Invalid, expired, or inactive session: no rows.
+
+employee_app_logout(p_session_token uuid)
+  Deletes that session and returns true if a row was deleted.
+
+
+EMPLOYEE DATA RPCS
+------------------
+Pass the same p_session_token UUID returned by employee_app_login to each
+employee data RPC. Parameter names are significant when calling Supabase RPC.
+Data RPCs are SECURITY DEFINER functions with a fixed search_path; the client
+has execute permission only and does not receive table access.
+
+PROFILE AND PHOTO
+
+  employee_app_get_employee_info(p_session_token uuid)
+    Returns the full employee profile and branch details, including contact
+    fields, emergency contact, government ID numbers, employment details, and
+    account login email. The job title is returned as employee_position. The
+    employee_email field is a profile contact email; it may differ from
+    account_email.
+
+  employee_app_get_profile_photo(p_session_token uuid)
+    Returns content_type, photo_base64, and updated_at. Decode photo_base64
+    using Base64 in Flutter and display it with the returned MIME type.
+
+ATTENDANCE
+
+  employee_app_list_attendance(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns attendance_date, shift, status, late_minutes,
+    daily_rate_snapshot, late_deduction, created_at, and updated_at.
+
+LEAVE
+
+  employee_app_get_leave_credit_summary(p_session_token uuid)
+    Returns employee_code, employment_classification, earned_credits,
+    manual_credits, used_credits, pending_credits, balance, and
+    available_balance. Leave credits are calculated for Regular employees.
+    balance subtracts approved leave; available_balance also reserves pending
+    requests. Non-Regular employees receive zero earned/manual balance.
+
+  employee_app_list_leave_requests(
+    p_session_token uuid,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns the employee's request dates, leave type, credit days, reason,
+    status, timestamps, and attachment metadata.
+
+  employee_app_get_leave_attachment(
+    p_session_token uuid,
+    p_attachment_id uuid
+  )
+    Returns file_name, content_type, file_base64, and file_size_bytes only
+    when that attachment belongs to one of this employee's requests.
+
+DOCUMENTS
+
+  employee_app_list_documents(
+    p_session_token uuid,
+    p_document_type text = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Lists the employee's incident_report, investigation_report,
+    employee_contract, and employee_evaluation records. Returns document_id,
+    document_type, file_name, content_type, file_size_bytes, and uploaded_at.
+
+  employee_app_get_document(
+    p_session_token uuid,
+    p_document_id uuid
+  )
+    Returns file_name, content_type, file_base64, and file_size_bytes only
+    when the document belongs to the signed-in employee.
+
+CONTRIBUTIONS AND LOANS
+
+  employee_app_get_contributions(p_session_token uuid)
+    Returns employee_code, current sss, philhealth, pagibig, and updated_at.
+
+  employee_app_list_cash_advance_loans(
+    p_session_token uuid, p_offset integer = 0, p_limit integer = 100
+  )
+    Returns each loan's ID, advance date/amount, amount paid, balance, and
+    created_at.
+
+  employee_app_list_cash_advance_payments(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns repayment ID, loan ID, payroll period, amount, and created_at.
+
+  employee_app_list_hdmf_loans(
+    p_session_token uuid, p_offset integer = 0, p_limit integer = 100
+  )
+    Returns each HDMF loan's ID, principal amount, amount paid, balance, and
+    created_at.
+
+  employee_app_list_hdmf_payments(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns repayment ID, loan ID, payroll period, amount, and created_at.
+
+PAYROLL AND REPORTS
+
+  employee_app_list_payroll_history(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns saved weekly payroll snapshots, with present/late/absent days,
+    gross pay, contributions, cash advance and HDMF deductions, undertime and
+    other deductions, holiday/overtime pay, net pay, and saved_at.
+
+  employee_app_list_payroll_items(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns payroll-run item details, including days, gross, deductions,
+    additions, net pay, and run timestamps. Draft runs are not returned;
+    only approved or paid runs are visible.
+
+  employee_app_list_overtime_hours(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns overtime_date, hours, and created_at.
+
+  employee_app_list_holiday_pay(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns holiday date, addition type, percentage, daily rate, amount, and
+    payroll period.
+
+  employee_app_list_payroll_additions(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns period, addition type, amount, and created_at.
+
+  employee_app_list_undertime_deductions(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns payroll period, undertime minutes, amount, and created_at.
+
+  employee_app_list_other_deductions(
+    p_session_token uuid,
+    p_start_date date = null,
+    p_end_date date = null,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+    Returns payroll period, deduction description, amount, and created_at.
+
+
+FLUTTER APP FLOW
+----------------
+1. Initialize Supabase with the project URL and anon/publishable key. Do not
+   include a service-role key in the application.
+2. On the login screen, call employee_app_login with p_email and p_password.
+   If the returned list is empty, show a generic invalid-login message. Do not
+   tell the user whether the email, password, employee link, or status failed.
+3. Save session_token in secure device storage (for example, Flutter
+   secure-storage). Keep session_expires_at for display/refresh decisions.
+   Do not log or send the token to analytics.
+4. Load the app profile with employee_app_get_profile, then load dashboard
+   sections by calling only the relevant employee_app_* data RPCs.
+5. For list screens, request a page at a time. Use a sensible period/date
+   filter rather than downloading all historical records. Request individual
+   file bytes only when the user opens a document or attachment.
+6. If a data call returns SQLSTATE 28000, clear the locally stored token and
+   return the user to login. The session may have expired or the employee may
+   no longer be active.
+7. On explicit logout, call employee_app_logout with the token, then remove
+   the local token even if the network request fails. Do not consider local
+   token removal to be server-side revocation if the request did not reach
+   Supabase.
+
+Illustrative Supabase Flutter calls:
+
+  final loginRows = await supabase.rpc(
+    'employee_app_login',
+    params: {
+      'p_email': email.trim(),
+      'p_password': password,
+    },
+  );
+
+  final token = loginRows.isEmpty
+      ? null
+      : loginRows.first['session_token'] as String?;
+
+  final profileRows = await supabase.rpc(
+    'employee_app_get_employee_info',
+    params: {'p_session_token': token},
+  );
+
+  final attendanceRows = await supabase.rpc(
+    'employee_app_list_attendance',
+    params: {
+      'p_session_token': token,
+      'p_start_date': '2025-01-01',
+      'p_end_date': '2025-01-31',
+      'p_offset': 0,
+      'p_limit': 50,
+    },
+  );
+
+The Supabase Dart package may return RPC rows as dynamic maps. Validate and
+convert returned data into typed app models instead of relying on unchecked
+casts. Dates should be sent as ISO YYYY-MM-DD strings; the token is passed as
+the UUID string.
+
+
+DEPLOYMENT AND TEST CHECKLIST
+-----------------------------
+1. Apply the required migrations in the order above in a development
+   Supabase project first.
+2. Confirm employee_app_login returns no row for a wrong password, a
+   standalone account, and a non-active employee.
+3. Confirm an active linked employee can log in and that the token expires
+   after 12 hours.
+4. Confirm one employee's token cannot return another employee's attendance,
+   leave, payroll, loan, photo, attachment, or document by changing a record
+   ID in the RPC parameters.
+5. Confirm invalid/expired tokens are rejected by every employee data RPC.
+6. Confirm password changes and employment-status changes revoke active
+   sessions.
+7. Do not use the admin or guest RPCs as employee endpoints. They validate
+   different session types and can have broader data scopes.
+
+This repository does not connect to or apply SQL to your live Supabase
+project. Deploy the migrations through your own reviewed Supabase workflow.

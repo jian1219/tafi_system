@@ -714,6 +714,92 @@ button {
   font-size: 0.84rem;
 }
 
+.super-admin-employee-staff-panel {
+  grid-column: 1 / -1;
+}
+
+.super-admin-password-security-note {
+  margin: 16px 0 0;
+  padding: 11px 13px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #334155;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.super-admin-employee-table-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+.super-admin-employee-table {
+  width: 100%;
+  min-width: 930px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.super-admin-employee-table th,
+.super-admin-employee-table td {
+  padding: 11px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: middle;
+}
+
+.super-admin-employee-table th {
+  color: #64748b;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.super-admin-employee-table td {
+  color: #334155;
+  font-size: 0.78rem;
+}
+
+.super-admin-employee-table td strong,
+.super-admin-employee-table td span,
+.super-admin-employee-table td small {
+  display: block;
+}
+
+.super-admin-employee-table td strong {
+  color: #0f172a;
+  font-size: 0.82rem;
+}
+
+.super-admin-employee-table td span,
+.super-admin-employee-table td small {
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.super-admin-employee-table input {
+  width: 100%;
+  min-width: 150px;
+  min-height: 38px;
+  padding: 8px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.super-admin-employee-save-button {
+  min-height: 38px;
+  padding: 8px 10px;
+  white-space: nowrap;
+  font-size: 0.74rem;
+}
+
 .back-link {
   display: inline-block;
   margin-top: 18px;
@@ -1705,6 +1791,89 @@ button {
   font-weight: 700;
 }
 
+.tafi-connect-ca-edit-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 62%);
+}
+
+.tafi-connect-ca-edit-dialog {
+  width: min(100%, 760px);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  padding: 24px;
+  border: 1px solid #dbe4f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 24%);
+}
+
+.tafi-connect-ca-edit-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.tafi-connect-ca-edit-heading h5 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.1rem;
+}
+
+.tafi-connect-ca-edit-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.tafi-connect-ca-edit-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.tafi-connect-ca-edit-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.employee-personal-form.tafi-connect-ca-edit-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tafi-connect-ca-edit-purpose {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 560px) {
+  .tafi-connect-ca-edit-backdrop {
+    padding: 12px;
+  }
+
+  .tafi-connect-ca-edit-dialog {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 18px;
+  }
+
+  .employee-personal-form.tafi-connect-ca-edit-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .employee-detail-panel {
   min-width: 0;
   padding: 18px;
@@ -1731,6 +1900,435 @@ button {
   margin: 0;
   color: #64748b;
   font-size: 0.78rem;
+}
+
+.employee-detail-panel-heading h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tafi-announcement-workspace {
+  display: grid;
+  gap: 18px;
+}
+
+.tafi-announcement-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.tafi-announcement-form label {
+  display: grid;
+  gap: 7px;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.tafi-announcement-form input,
+.tafi-announcement-form textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+}
+
+.tafi-announcement-form input[type="file"] {
+  padding: 7px;
+}
+
+.tafi-announcement-form textarea {
+  min-height: 132px;
+  resize: vertical;
+}
+
+.tafi-announcement-form small {
+  color: #64748b;
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.tafi-announcement-body {
+  grid-column: 1 / -1;
+}
+
+.tafi-announcement-selected-file {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.tafi-announcement-clear-file {
+  border: 0;
+  background: transparent;
+  color: #1d4ed8;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tafi-announcement-list {
+  display: grid;
+  gap: 12px;
+}
+
+.tafi-announcement-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.tafi-announcement-card-heading,
+.tafi-announcement-card-attachment,
+.tafi-announcement-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tafi-announcement-card-heading strong {
+  color: #1d4ed8;
+  font-size: 0.85rem;
+}
+
+.tafi-announcement-card-heading time,
+.tafi-announcement-card-attachment span {
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.tafi-announcement-card > p {
+  margin: 0;
+  color: #1e293b;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.tafi-announcement-card-actions {
+  justify-content: flex-end;
+}
+
+.tafi-connect-account-heading h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tafi-connect-account-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tafi-connect-account-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  max-width: 560px;
+  margin-bottom: 0;
+  padding: 0 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  color: #64748b;
+}
+
+.tafi-connect-account-search input {
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #0f172a;
+  font: inherit;
+}
+
+.tafi-connect-account-branch-filter {
+  display: grid;
+  min-width: 220px;
+  gap: 6px;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.tafi-connect-account-branch-filter select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+}
+
+.tafi-connect-account-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+
+.tafi-connect-account-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tafi-connect-account-table th,
+.tafi-connect-account-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.82rem;
+}
+
+.tafi-connect-account-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 750;
+}
+
+.tafi-connect-account-table td {
+  color: #1e293b;
+}
+
+.tafi-connect-account-open-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #2563eb;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tafi-connect-account-open-link:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.tafi-connect-account-open-link:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+.tafi-connect-account-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tafi-connect-account-status {
+  display: inline-flex;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.tafi-connect-account-status.employee.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.tafi-connect-account-status.employee.inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tafi-connect-account-count {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.tafi-connect-account-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.tafi-connect-account-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 9px 13px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tafi-connect-account-tab:hover {
+  color: #1d4ed8;
+}
+
+.tafi-connect-account-tab.active {
+  border-bottom-color: #2563eb;
+  color: #1d4ed8;
+}
+
+.tafi-connect-account-section-panel {
+  min-height: 180px;
+}
+
+.tafi-connect-account-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.tafi-connect-account-details div {
+  display: grid;
+  gap: 5px;
+  padding: 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.tafi-connect-account-details dt {
+  color: #64748b;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.tafi-connect-account-details dd {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.tafi-connect-account-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 30px 16px;
+  color: #64748b;
+  text-align: center;
+}
+
+.tafi-connect-account-empty strong {
+  color: #334155;
+}
+
+.tafi-connect-account-empty p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.tafi-connect-ca-requests {
+  display: grid;
+  gap: 12px;
+}
+
+.tafi-connect-ca-requests-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tafi-connect-ca-requests-heading h5 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.92rem;
+}
+
+.tafi-connect-ca-purpose {
+  min-width: 180px;
+  max-width: 320px;
+  white-space: normal;
+}
+
+.tafi-connect-ca-status {
+  display: inline-flex;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tafi-connect-ca-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tafi-connect-ca-status.approved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.tafi-connect-ca-status.cancelled {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tafi-connect-ca-actions {
+  display: flex;
+  min-width: 220px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tafi-connect-ca-action-button {
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tafi-connect-ca-action-button.approve {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.tafi-connect-ca-action-button.cancel {
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tafi-connect-ca-action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .employee-emergency-contact-box {
@@ -9864,6 +10462,18 @@ fieldset.employee-emergency-contact-box {
 }
 
 @media (max-width: 560px) {
+  .tafi-connect-account-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .tafi-connect-account-search {
+    max-width: none;
+  }
+
+  .tafi-connect-account-branch-filter {
+    min-width: 0;
+  }
   .home-page > .brand-panel {
     gap: 24px;
     padding: 24px 22px 26px;

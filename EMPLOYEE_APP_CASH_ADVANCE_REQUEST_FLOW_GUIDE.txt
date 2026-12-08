@@ -1,0 +1,195 @@
+EMPLOYEE APP - CASH ADVANCE REQUEST FLOW
+========================================
+
+PURPOSE
+-------
+This guide explains how an employee submits a cash advance (CA) request from
+the Flutter app and how TAFI Admin sees it in:
+
+  TAFI Connect > Employee Account > select employee > Cash Advance
+
+This is a request/submission record. It is not a released cash advance loan,
+does not change payroll, and does not update the existing cash advance loan
+balance.
+
+
+SUPABASE SETUP
+--------------
+Apply:
+
+  supabase/employee_app_cash_advance_requests.sql
+
+Apply it after the required employee schema/account migrations,
+tafi_admin_management.sql, and employee_app_data_access.sql. Read the
+prerequisite comments in the SQL file and apply through the project's reviewed
+migration process.
+
+The migration creates:
+
+  public.employee_app_cash_advance_request
+
+Requested fields:
+
+  payee         text
+  advance_date  date
+  release_date  date, optional until known
+  ca_no         text
+  department    text
+  amount        numeric(12,2)
+  purpose       text
+
+The table also has:
+
+  id            UUID primary key
+  employee_id   Employee linked to the employee-app session
+  submitted_at  Timestamp when the request was submitted
+
+Amount uses numeric(12,2), not floating point, to avoid rounding errors for
+money. The employee identity is set by the database from the validated session;
+Flutter must not supply employee_id.
+
+The release_date may be null when the employee does not yet know the release
+date. If provided, it cannot be earlier than advance_date. Payee, advance date,
+CA No, department, amount, and purpose are required. Amount must be greater
+than zero. Text lengths are validated by the database.
+
+
+SECURITY AND EMPLOYEE ACCOUNTS
+------------------------------
+The Flutter app must use the employee session token returned by
+employee_app_login. The submit RPC calls
+employee_app_current_employee_id(p_session_token), which verifies that the
+session is valid and that the account is linked to an active employee.
+
+Standalone accounts are not linked to employee records and cannot submit this
+employee cash advance request.
+
+Direct table access is revoked and RLS is enabled. Do not select or insert
+directly into public.employee_app_cash_advance_request from Flutter. Do not
+put a service-role key in the app.
+
+
+FLUTTER SUBMISSION RPC
+----------------------
+Call:
+
+  employee_app_submit_cash_advance_request(
+    p_session_token uuid,
+    p_payee text,
+    p_advance_date date,
+    p_ca_no text,
+    p_department text,
+    p_amount numeric,
+    p_purpose text,
+    p_release_date date = null
+  )
+
+The function returns the new request UUID.
+
+Example:
+
+  final requestId = await supabase.rpc(
+    'employee_app_submit_cash_advance_request',
+    params: {
+      'p_session_token': sessionToken,
+      'p_payee': payee.trim(),
+      'p_advance_date': advanceDate.toIso8601String().substring(0, 10),
+      'p_ca_no': caNo.trim(),
+      'p_department': department.trim(),
+      'p_amount': amount,
+      'p_purpose': purpose.trim(),
+      'p_release_date': releaseDate == null
+          ? null
+          : releaseDate.toIso8601String().substring(0, 10),
+    },
+  );
+
+Use the employee's existing session token. Send date values as YYYY-MM-DD.
+Validate the form for a positive amount and required text before submitting,
+but keep the database RPC as the authoritative validation.
+
+On success, show a confirmation to the employee. The returned UUID can be
+used by the app as a submission reference. On error, display the RPC error and
+keep the entered form values so the employee can correct or retry.
+
+
+TAFI ADMIN VIEW
+---------------
+The TAFI Admin Employee Account page loads requests when the Cash Advance tab
+is opened for an employee-linked account. It displays:
+
+  CA No
+  Payee
+  Date of advance
+  Release date
+  Department
+  Amount
+  Purpose
+  Submitted date
+  Status: Pending, Approved, or Canceled
+
+The admin-list RPC is:
+
+  tafi_admin_list_employee_cash_advance_requests(
+    p_session_token uuid,
+    p_employee_account_id uuid
+  )
+
+The employee account ID selects which linked employee's submissions to list.
+The RPC validates the TAFI Admin session and rejects standalone accounts. The
+returned rows are newest submissions first. No realtime event is included in
+this migration.
+
+Pending requests have Edit, Approve, and Cancel actions. TAFI Admin can update
+the payee, dates, CA No, department, amount, and purpose while the request is
+pending. Saving calls:
+
+  tafi_admin_update_employee_cash_advance_request(
+    p_session_token uuid,
+    p_employee_account_id uuid,
+    p_request_id uuid,
+    p_payee text,
+    p_advance_date date,
+    p_ca_no text,
+    p_department text,
+    p_amount numeric,
+    p_purpose text,
+    p_release_date date
+  )
+
+The RPC validates the TAFI Admin session, confirms the selected account is
+employee-linked, and only updates a pending request belonging to that employee.
+
+Approving calls:
+
+  tafi_admin_resolve_employee_cash_advance_request(
+    p_session_token uuid,
+    p_employee_account_id uuid,
+    p_request_id uuid,
+    p_action text
+  )
+
+Pass p_action = 'approve' to atomically create the TAFI Admin cash-advance loan
+and mark the request approved. The loan uses the employee's branch and employee
+code from the employee record, plus the request's Date of Advance and Amount.
+The Finance cash-advance view resolves the employee name from that employee
+code. Approval does not schedule payroll deductions. TAFI Admin or the Branch
+Admin must enter the repayment schedule in Cash Advance as usual.
+
+Pass p_action = 'cancel' to mark the request canceled and retain it in history;
+this does not create a Finance loan. Only pending requests can be edited,
+approved, or canceled. Resolved requests cannot be processed a second time.
+
+
+IMPORTANT DISTINCTION
+---------------------
+These records are employee-submitted CA requests only. They are kept in a
+separate table from:
+
+  public.branch_employee_cash_advance_loan
+  public.branch_employee_cash_advance_payment
+
+Submitting a request does not approve it, release funds, record a repayment,
+or change the employee's existing loan balance. The current feature only
+submits and displays the employee's request. Approval/release workflow can be
+added separately if needed.

@@ -1,0 +1,334 @@
+TAFI EMPLOYEE PAYROLL - FLOW AND DATABASE EXPLANATION
+=====================================================
+
+PURPOSE
+-------
+This document explains the payroll-related tables and the current weekly
+payroll process in the TAFI System. It is written as a reference to reuse
+when designing payroll in another application. It describes the repository's
+current SQL behavior; it is not legal, tax, or accounting advice.
+
+
+PAY PERIODS: TAFI - HO VS OTHER BRANCHES
+-----------------------------------------
+The payroll screen uses different periods depending on the selected
+workspace/branch:
+
+  TAFI Admin selecting the branch named "TAFI - HO":
+    Semi-monthly periods: day 1 through day 15, then day 16 through the last
+    calendar day of that month. The second period ends on the 28th or 29th in
+    February, and can end on the 30th or 31st in other months.
+
+  TAFI Admin selecting any other branch:
+    Weekly calendar periods. Periods follow Sunday-to-Saturday weeks and are
+    clipped to the selected month. A partial period at the start or end of a
+    month is labeled "Covered"; full seven-day periods are labeled by week.
+
+  Branch Admin:
+    Weekly calendar periods for their assigned branch, with partial month
+    edges shown as "Covered".
+
+The TAFI Admin payroll screen selects semi-monthly periods only when the
+selected branch name is exactly "TAFI - HO". Its read-only Guest version uses
+weekly periods even for that branch. A new project should preferably store an
+explicit payroll-period setting instead of using a hard-coded branch name.
+
+For TAFI - HO, the screen splits each semi-monthly period into weekly-sized
+date requests because the underlying payroll-data RPC accepts a maximum
+seven-day range. It combines those responses and calculates the selected
+half-month estimate. Payroll inputs such as a weekly loan repayment or
+addition that cross the 15th cutoff should be assigned and queried carefully;
+the current period-range queries can omit records that do not fit wholly
+inside one requested date segment.
+
+
+IMPORTANT: THERE ARE TWO PAYROLL DATA MODELS
+--------------------------------------------
+The current Branch Admin and TAFI Admin payroll screens calculate an
+estimate in the browser and can export it to Excel. They do not call the
+weekly snapshot-save RPC from those screens.
+
+The database also has a weekly snapshot workflow:
+
+  branch_weekly_payroll_snapshot
+  branch_weekly_payroll_snapshot_item
+
+The foundational schema also contains a general payroll-run model:
+
+  payroll_run
+  payroll_item
+
+The browser estimate, weekly snapshots, and general payroll runs are three
+separate representations and are not automatically synchronized.
+
+The branch_admin_save_weekly_payroll_snapshot RPC stores a calculated,
+per-employee result for a week. The generic payroll_run/payroll_item tables
+support weekly or monthly runs with draft, approved, and paid statuses, but
+they are not populated by the weekly snapshot RPC. The current payroll screen
+uses its own browser calculation and export. A separate workflow must save
+either database model if persistent payroll history is required.
+
+When creating another project, choose one canonical payroll model or clearly
+define how the two models are synchronized. Do not combine their totals
+without checking for duplicate payroll records.
+
+The generic payroll_run frequency constraint supports only "weekly" and
+"monthly"; it does not represent the TAFI - HO 1-15/16-through-month-end
+schedule directly. Add an explicit semi-monthly frequency/period model if
+that schedule must be stored as approved payroll runs.
+
+
+PAYROLL TABLES
+--------------
+
+public.employee_attendance
+  One row per employee and attendance date. Payroll reads the recorded status
+  and daily_rate_snapshot. The daily rate is copied into attendance so a
+  later change to the employee's current rate does not rewrite the rate used
+  for earlier attendance. Late deduction is generated from that snapshot:
+
+    daily_rate_snapshot / 8 / 60 * late_minutes
+
+public.branch_employee_contribution
+  One row per branch and employee_code, containing the configured SSS,
+  PhilHealth, and Pag-IBIG amounts. These are stored contribution amounts;
+  this table does not calculate statutory contribution rates.
+
+public.branch_employee_cash_advance_loan
+  Cash advance principal, employee, branch, advance date, and creator.
+
+public.branch_employee_cash_advance_payment
+  Each scheduled repayment, linked to a loan and payroll period. The weekly
+  snapshot deducts the sum of payment amounts assigned to that week.
+
+public.branch_employee_hdmf_loan
+  HDMF loan principal and employee/branch relationship.
+
+public.branch_employee_hdmf_payment
+  HDMF repayment assigned to a payroll period. The weekly snapshot deducts
+  the sum of payments assigned to that week.
+
+public.branch_employee_undertime_deduction
+  Undertime minutes and/or a manually recorded deduction amount for a
+  payroll period. A helper can calculate an amount from daily_rate / 8 / 60
+  multiplied by the number of minutes.
+
+public.branch_employee_other_deduction
+  A named, positive deduction amount for an employee and payroll period.
+  The description identifies the reason. The period is limited to one week.
+
+public.branch_employee_overtime_hours
+  Overtime hours by employee and date. Hours are stored separately from
+  overtime pay; the weekly snapshot reads the saved overtime_pay amount from
+  branch_employee_payroll_addition. Do not assume the hours automatically
+  produce an overtime amount.
+
+public.branch_employee_holiday_pay
+  Holiday/date details: holiday type, percentage, daily-rate snapshot, and
+  calculated amount. The rule selects eligible employee classifications.
+  The amount is calculated as:
+
+    daily_rate * percentage / 100
+
+  The holiday workflow rolls the saved holiday amounts into a payroll
+  addition for the relevant employee and week.
+
+public.branch_employee_payroll_addition
+  Weekly addition amounts, keyed by branch, employee, period start, and
+  addition type. Supported types are holiday_regular_pay, overtime_pay, and
+  special_nonworking_holiday. The weekly snapshot reads the totals from this
+  table.
+
+public.branch_weekly_payroll_snapshot
+  One saved header for a branch and period_start. It stores period_end,
+  creator, and created_at.
+
+public.branch_weekly_payroll_snapshot_item
+  One saved employee result per branch and weekly snapshot. It stores the
+  employee code, name, and position as they were when payroll was saved,
+  attendance totals, weekly_gross, deductions, additions, and net_pay.
+  other_deduction is added by branch_employee_other_deductions.sql.
+
+public.payroll_run
+  A general payroll header with branch, period, frequency (weekly/monthly),
+  status (draft/approved/paid), and created/approved/paid timestamps.
+
+public.payroll_item
+  Employee result for a payroll_run. Its net_pay is generated by the
+  database:
+
+    regular_gross - late_deduction + other_earnings - other_deductions
+
+
+CURRENT WEEKLY PAYROLL FLOW
+---------------------------
+1. Attendance is entered for the employee and dates in the payroll week.
+   The weekly period must be valid and no longer than seven days.
+
+2. The administrator checks or records the inputs used by the week:
+     * contribution amounts;
+     * cash advance repayment schedule;
+     * HDMF repayment schedule;
+     * undertime and other deductions;
+     * overtime pay additions;
+     * holiday pay rules and calculated amounts.
+
+3. The Branch Admin calls:
+
+     branch_admin_save_weekly_payroll_snapshot(
+       p_session_token,
+       p_period_start,
+       p_period_end
+     )
+
+   The RPC validates the Branch Admin session and derives the branch from
+   that session. It rejects an invalid period and requires at least one
+   marked attendance record in the period.
+
+4. The RPC inserts one snapshot header, then calculates and inserts employee
+   snapshot rows from attendance and the payroll inputs for that branch and
+   week. Employees are included when they have attendance rows in the period.
+
+5. The Branch Admin history RPC returns saved weekly snapshots and branch
+   totals. The employee app reads only the signed-in employee's own saved
+   rows through employee-scoped RPCs described below.
+
+The header key is (branch_id, period_start), so the database allows one
+snapshot per branch and starting date. The current save RPC inserts a new
+snapshot rather than updating an existing one; saving the same branch/week
+again will conflict with the unique key. Design an explicit correction or
+recalculation workflow if payroll must be changed after saving.
+
+
+PAYROLL SCREEN CALCULATION VS SAVED SNAPSHOT CALCULATION
+--------------------------------------------------------
+The payroll screen calculates a period estimate in the browser. Both the
+Branch Admin and TAFI Admin screens use:
+
+  * present and present_late: one paid day;
+  * half_day: one-half paid day;
+  * vl_with_pay: one additional paid day;
+  * other attendance statuses: zero paid days.
+
+The estimate uses the employee's current daily rate:
+
+  paid days = attendance-day values (present/late = 1, half_day = 0.5)
+              + count of vl_with_pay days
+  basic salary = paid days * current daily rate
+  monthly rate shown = current daily rate * 26
+
+The selected period's salary credit is basic salary plus holiday, overtime,
+and special nonworking-holiday additions. Deductions include configured SSS,
+PhilHealth and Pag-IBIG (when the contribution period is enabled), cash
+advance and HDMF repayments, late deduction, saved undertime, and other
+deductions. The estimate's final net is salary credit minus those deductions.
+
+The saved weekly snapshot RPC calculates separately using the attendance
+row's saved daily_rate_snapshot and these rules:
+
+  * present and present_late: count as one full daily rate;
+  * half_day: count as one-half of the daily rate;
+  * all other attendance statuses: add zero to attendance-based gross;
+  * late days: count of present_late attendance rows;
+  * absent days: count of absent attendance rows.
+
+In the current SQL, vl_with_pay and other leave statuses are not included in
+the attendance-based gross calculation. Confirm the intended paid-leave
+policy before reusing this formula in another app.
+
+The snapshot stores weekly_gross as attendance-based pay before payroll
+additions. The branch history's total_gross includes weekly_gross plus
+holiday, overtime, and special nonworking-holiday additions. Unlike the
+browser estimate, the current snapshot formula does not add vl_with_pay as a
+paid day and uses daily_rate_snapshot instead of the current employee rate.
+Keep this difference in mind when comparing a screen estimate with a saved
+snapshot.
+
+The weekly net pay is calculated as:
+
+  net_pay =
+      attendance-based weekly_gross
+    + holiday_regular_pay
+    + overtime_pay
+    + special_nonworking_holiday_pay
+    - SSS
+    - PhilHealth
+    - Pag-IBIG
+    - cash advance repayments for the week
+    - HDMF repayments for the week
+    - saved undertime deductions
+    - calculated late deductions
+    - other deductions
+
+The snapshot's undertime_deduction field includes both saved undertime
+deduction amounts and calculated late deductions. The net calculation
+subtracts both of those components. Avoid adding the late deduction again
+when displaying total deductions; it is already included in that field.
+
+The employee contribution values are saved as inputs rather than computed
+from government contribution tables. The payroll screens check the
+TAFI-admin contribution-month schedule when building estimates. The final
+snapshot function in branch_employee_other_deductions.sql subtracts saved
+contribution amounts when it creates each weekly snapshot; it does not check
+that schedule. An earlier snapshot-function definition did check it. Verify
+the deployed function follows the intended schedule before copying it.
+
+The current calculation does not show a BIR withholding-tax calculation or
+automatically calculate overtime pay from overtime hours. Implement and
+validate those rules separately if they are required.
+
+
+EMPLOYEE APP PAYROLL HISTORY
+----------------------------
+After employee-app authentication and the employee data-access migration,
+the employee Flutter app can call these RPCs with its p_session_token:
+
+  employee_app_list_payroll_history(
+    p_session_token,
+    p_start_date = null,
+    p_end_date = null,
+    p_offset = 0,
+    p_limit = 100
+  )
+
+Returns the signed-in employee's weekly snapshot rows: period dates,
+attendance totals, weekly gross, contribution amounts, cash-advance and HDMF
+deductions, undertime/late and other deductions, additions, net pay, and
+saved_at.
+
+  employee_app_list_payroll_items(
+    p_session_token,
+    p_start_date = null,
+    p_end_date = null,
+    p_offset = 0,
+    p_limit = 100
+  )
+
+Returns the signed-in employee's general payroll_item rows joined to their
+payroll_run header. It includes period, frequency, status, days, gross,
+deductions, additions, net pay, and timestamps. Only approved and paid runs
+are returned; draft runs are hidden from employees.
+
+Both RPCs derive employee identity from the validated session. They do not
+accept an employee_id parameter. Employees should not query payroll tables
+directly.
+
+
+REFERENCE MIGRATIONS
+--------------------
+Core payroll tables:
+  supabase/tafi_complete_schema.sql
+
+Weekly payroll inputs and snapshot tables:
+  supabase/branch_employee_contributions.sql
+  supabase/branch_employee_overtime_hours.sql
+  supabase/branch_employee_holiday_pay.sql
+  supabase/branch_employee_other_deductions.sql
+
+Employee-scoped payroll history RPCs:
+  supabase/employee_app_authentication.sql
+  supabase/employee_app_data_access.sql
+
+Apply prerequisite migrations in order and review their prerequisite
+comments. SQL in this repository has not been applied to another Supabase
+project automatically.

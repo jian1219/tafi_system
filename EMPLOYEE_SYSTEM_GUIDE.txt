@@ -1,0 +1,750 @@
+EMPLOYEE MANAGEMENT SYSTEM - PROJECT GUIDE
+=========================================
+
+Purpose
+-------
+This guide explains the employee-management features in the TAFI System:
+the application, employee profiles, attendance, leave, payroll-related
+records, Supabase database tables, access model, and notes for creating a
+similar feature in a new project.
+
+This is a description of the current application and its SQL migrations. It
+is not a complete database-installation script. The SQL files are incremental
+migrations with dependencies; review their prerequisites and apply them in
+the correct order before using the features.
+
+
+1. SYSTEM OVERVIEW
+------------------
+The application is a web app built with React and Vite. It uses the Supabase
+JavaScript client to connect to a Supabase project. Supabase provides the
+PostgreSQL database and database functions (RPCs) used by the app.
+
+The app has separate workspaces for administrative and operational roles.
+Employee features are mainly used by:
+
+  - TAFI Admin: manages and views employee records across branches, including
+    identity/profile information, employment details, daily rates, documents,
+    and attendance administration.
+  - Branch Admin: works with employees and attendance for the assigned branch
+    and enters branch-level attendance and payroll data.
+  - Owner/Guest: has access to some employee, attendance, contribution, and
+    payroll information through read-only views.
+
+The employee screens inspected are admin-facing. They do not show an
+employee self-service login or a portal where employees edit their own
+profiles.
+
+The employee directory provides a list of people, branch selection, search,
+position/status filters, and an employee detail view. The detail view groups
+personal/employment information, payroll details, employee documents,
+weekly contributions, and monthly attendance history.
+
+
+2. EMPLOYEE PROFILE INFORMATION
+------------------------------
+The public.employee table is the central employee directory. Each row
+represents one employee assigned to one branch.
+
+Identity and work fields:
+  id                         Internal UUID primary key for the employee.
+  branch_id                  Branch the employee belongs to; references
+                             public.branch.id.
+  employee_code              Human-readable employee identifier. It is
+                             unique within a branch.
+  name                       Employee name.
+  position                   Job title or position.
+
+Personal/contact fields:
+  address                    Home address.
+  place_of_birth             Place of birth.
+  gender                     Gender value.
+  civil_status               Civil status.
+  birthday                   Date of birth.
+  email                      Email address.
+  phone                      Phone number.
+  emergency_contact_name     Emergency contact's name.
+  emergency_contact_number   Emergency contact's phone number.
+  emergency_contact_relationship
+                             Relationship to the employee.
+
+Government identifiers:
+  tin_number                 TIN.
+  sss_number                 SSS identifier.
+  pagibig_number             Pag-IBIG identifier.
+  philhealth_number          PhilHealth identifier.
+
+Employment/pay fields:
+  employment_status          active, resign, awol, terminated, suspended,
+                             or inactive.
+  employment_classification Regular, Probationary, Trainee, or OnCall.
+  hire_date                  Hire/trainee start date.
+  probationary_start_date    Probationary employment start date.
+  regular_start_date         Regular employment start date.
+  daily_rate                 Current daily pay rate in PHP.
+  created_at / updated_at    Record creation and update timestamps.
+
+Important distinctions:
+  - The employee's database UUID (id) is the internal key used to link
+    records such as attendance and documents.
+  - employee_code is the identifier people commonly see. It is only unique
+    together with branch_id, so the same code may be used in different
+    branches.
+  - employment_status describes whether the person is active or has left/
+    changed status. employment_classification describes their employment
+    category. They are separate fields.
+  - The current employee profile uses a daily rate, not a monthly salary.
+
+Some profile columns and features are added by later SQL migrations, rather
+than existing in the earliest/base schema alone.
+
+
+3. EMPLOYEE DATABASE TABLES
+---------------------------
+The following tables are the main tables related to employees. "One row"
+describes the main thing represented by a record in that table.
+
+CORE DIRECTORY AND ATTENDANCE
+
+public.branch
+  One row per branch. Important fields include id, name, location, and
+  created_at.
+
+public.employee
+  One row per employee per branch. Contains the employee's name/code,
+  position, personal/contact details, government identifiers, employment
+  dates/status/classification, and current daily rate.
+
+public.employee_account
+  Stores employee login accounts and standalone staff accounts. A linked
+  employee account has employee_id populated and gets its displayed name from
+  public.employee. A standalone account has employee_id set to null and stores
+  its own account_name. The table also stores the login email, password_hash,
+  and account/password update timestamps. Each employee may have at most one
+  linked account; account email is unique across linked and standalone
+  accounts. The dashboard never reads or displays password_hash.
+
+public.employee_profile_photo
+  One row per employee profile photo, linked by employee_id. Stores the image
+  content and content type (JPEG, PNG, or WebP) in the database.
+
+public.employee_attendance
+  One row per employee per date. Important fields include:
+    employee_id             Employee UUID; references employee.id.
+    attendance_date         Date of attendance.
+    shift                   Shift worked, when applicable.
+    status                  Present/leave/absence status.
+    late_minutes            Minutes late.
+    daily_rate_snapshot     Rate used for this attendance record.
+    late_deduction          Generated deduction calculated from the saved
+                            daily rate and late minutes.
+    submitted_by            Admin who submitted the record, where applicable.
+    created_at / updated_at Record timestamps.
+  A database uniqueness constraint prevents duplicate attendance rows for
+  the same employee on the same date.
+
+public.branch_employee_attendance_submission
+  Audit/history record that attendance was submitted for a branch/date. It
+  includes the submitter's role, ID and name, employee count, and submission
+  time.
+
+LEAVE
+
+public.branch_employee_leave_request
+  One row per leave request or filed leave. Includes branch, employee code,
+  start/end dates, leave type, credit days, reason, request status, requester,
+  and timestamps. Depending on the flow, a request can be pending, approved,
+  or rejected. Filed leave records can also be associated with attendance
+  statuses.
+
+public.branch_employee_leave_credit_adjustment
+  One row per manual leave-credit adjustment. Includes branch, employee code,
+  added credit days, reason, the TAFI Admin who made the adjustment, and date.
+
+public.branch_employee_leave_request_attachment
+  One row per uploaded file attached to a leave record. Stores file name,
+  content type, binary file contents, uploader, and creation time. The
+  documented filed-leave flow allows PDF and image attachments, with a
+  combined maximum of 20 MB.
+
+ATTENDANCE PERIOD CONTROLS
+
+public.employee_attendance_period_control
+  Stores branch attendance-period lock status, dates, access mode, and the
+  TAFI Admin who last changed the setting.
+
+public.employee_attendance_period_unlock_request
+  Stores a Branch Admin's request to unlock a locked attendance period and
+  the TAFI Admin's decision.
+
+public.branch_attendance_period_access_mode
+  Stores whether a branch uses daily or weekly attendance periods.
+
+PAYROLL, CONTRIBUTIONS, ADDITIONS AND DEDUCTIONS
+
+public.branch_employee_contribution
+  One row per branch/employee with weekly SSS, PhilHealth, and Pag-IBIG
+  contribution amounts.
+
+public.branch_employee_overtime_hours
+  Overtime hours for an employee and date. The employee is identified by
+  branch_id plus employee_code.
+
+public.branch_employee_undertime_deduction
+  Undertime minutes and/or a deduction amount for an employee and payroll
+  period.
+
+public.branch_employee_payroll_addition
+  Payroll additions such as overtime pay and holiday pay for an employee and
+  payroll period.
+
+public.branch_employee_holiday_pay
+  Employee holiday-pay entries, including holiday date, pay type, percentage,
+  daily-rate snapshot, and amount.
+
+public.branch_employee_holiday_pay_base
+  Base holiday-pay amounts used for calculations for an employee and period.
+
+public.branch_employee_holiday_pay_rule
+  Branch-level holiday-pay rules, including holiday, type, percentage, and
+  eligible employment classifications.
+
+public.branch_employee_other_deduction
+  Other payroll deductions. Includes employee, branch, period, description,
+  amount, creator, and creation time.
+
+public.branch_employee_cash_advance
+  Legacy/earlier cash-advance records. Later migrations also represent an
+  advance as a loan plus its repayments.
+
+public.branch_employee_cash_advance_loan
+  Cash-advance loan amount, employee, branch, advance date, and creator.
+
+public.branch_employee_cash_advance_payment
+  A repayment against a cash-advance loan for a payroll period.
+
+public.branch_employee_hdmf_loan
+  HDMF loan amount and employee/branch information.
+
+public.branch_employee_hdmf_payment
+  HDMF loan repayment for an employee and payroll period.
+
+public.branch_weekly_payroll_snapshot
+  One saved payroll header per branch and weekly period. Includes period,
+  creator, and creation time.
+
+public.branch_weekly_payroll_snapshot_item
+  One saved employee line in a weekly payroll snapshot. Includes employee
+  code/name/position, present/late/absent totals, weekly gross, SSS,
+  PhilHealth, Pag-IBIG, cash-advance and HDMF loan deductions, undertime
+  deduction, holiday/overtime additions, and net pay.
+
+public.payroll_run
+  General payroll-run header in the foundational schema. Includes branch,
+  payroll period, frequency, status (draft/approved/paid), and timestamps.
+
+public.payroll_item
+  Employee line in a general payroll run. Includes attendance totals, gross,
+  deductions, other earnings, and generated net pay.
+
+For the weekly payroll calculation, input tables, snapshot process, and
+employee-app payroll RPCs, see EMPLOYEE_PAYROLL_FLOW_GUIDE.txt.
+
+DOCUMENTS
+
+public.tafi_employee_document_record
+  One row per employee document. Stores employee_id, document type, file name,
+  content type, binary file contents, uploader, and upload time. Categories
+  include incident reports, investigation reports, contracts, and evaluations.
+  The SQL limits a document file to 20 MB and supports PDF, Word, JPEG, PNG,
+  and WebP files.
+
+FACIAL ATTENDANCE
+
+public.branch_employee_face_template
+  Consented face-template embedding associated with an employee and branch.
+  The schema supports profile slots. It stores embeddings, not camera photos.
+
+public.branch_facial_tablet_enrollment_request
+  Short-lived request for a tablet to enroll an employee's face template,
+  including consent, status, and request timestamps.
+
+public.branch_facial_tablet_presence
+  Last-seen information for a branch's facial attendance tablet.
+
+public.branch_facial_attendance_scan_state
+  In-progress scan information for an employee, date, and shift.
+
+public.branch_facial_attendance_punch
+  Individual in/out punches recorded by the facial attendance workflow.
+
+public.branch_facial_attendance_log
+  Branch/employee/date record that facial attendance was recorded.
+
+public.branch_attendance_input_mode
+  Manual or facial attendance mode for a branch and date.
+
+public.branch_manual_attendance_access
+  TAFI Admin-controlled setting for whether manual attendance is enabled at
+  a branch.
+
+SESSION/ACCESS TABLE
+
+public.branch_admin_session
+  Short-lived Branch Admin session token linked to a Branch Admin account.
+  The current SQL sets a 12-hour expiry. RPC functions validate the token and
+  derive the associated branch before allowing employee operations.
+
+
+4. ATTENDANCE DETAILS
+---------------------
+Attendance statuses in the current schema include:
+  not_marked
+  present
+  present_late
+  half_day
+  absent
+  maternity_leave
+  paternity_leave
+  authorized_leave
+  birthday_leave
+  sick_leave
+  emergency_leave
+  vl_with_pay
+  vl_without_pay
+  day_off
+
+The UI displays readable labels for these values, for example "Present
+(Late)", "Sick Leave", and "Vacation Leave with Pay".
+
+The configured shifts include:
+  9am-2pm | 6pm-9pm
+  11am-4pm | 6pm-9pm
+  1pm-9pm
+
+For present-late attendance, late_minutes must be greater than zero. Other
+statuses must have zero late minutes. The database derives late deduction
+from the saved daily rate:
+
+  late deduction = daily_rate_snapshot / 8 / 60 * late_minutes
+
+Attendance can be viewed by date, week, or month. The employee profile
+includes a monthly calendar and totals for present, late, absent, leave,
+attendance rate, and shift counts where applicable.
+
+TAFI Admin can configure daily or weekly attendance access periods and set
+period locks. A Branch Admin can request an unlock; a TAFI Admin resolves the
+request. Older periods may lock automatically after the period ends.
+
+For facial attendance, the browser performs face processing. The database
+stores a consented face embedding/template and scan/punch state; the SQL
+comments explicitly say that camera images are not stored.
+
+
+5. LEAVE DETAILS
+----------------
+There are related but distinct leave concepts:
+
+  - Leave credits: balances earned from attendance, manually adjusted credits,
+    and credits used or pending in requests.
+  - Leave requests/filed leave: dates, type, reason, status, requester, and
+    optionally supporting forms. Filing leave can add the selected leave
+    status to each date in the attendance period.
+
+The current leave-credit rule grants a Regular employee 1.25 days for a
+qualifying month with at least 26 distinct present/present-late dates, or 24
+in February. Vacation Leave with Pay is limited to eligible Regular employees
+with enough available credits. Other leave types are attendance statuses and
+do not use paid vacation credits under that rule.
+
+
+6. HOW TABLES RELATE
+-------------------
+  branch.id
+    |
+    +-- employee.branch_id
+           |
+           +-- employee.id --> employee_attendance.employee_id
+           +-- employee.id --> employee_profile_photo.employee_id
+           +-- employee.id --> tafi_employee_document_record.employee_id
+           +-- employee.id --> branch_employee_face_template.employee_id
+
+Many branch payroll and leave tables use:
+  branch_id + employee_code
+
+This composite relationship scopes those records to the correct branch and
+employee. Attendance, profile photos, and employee documents generally use
+the employee UUID. Employee codes should not be treated as globally unique.
+
+
+7. SUPABASE AND SECURITY
+------------------------
+The frontend reads the Supabase project URL and publishable key from:
+  VITE_SUPABASE_URL
+  VITE_SUPABASE_PUBLISHABLE_KEY
+
+Only a publishable/anon key belongs in browser-side configuration. Never put
+the Supabase service_role key in frontend code or expose it to users.
+
+The employee SQL migrations generally:
+  - Enable Row Level Security (RLS) on sensitive tables.
+  - Revoke direct table privileges from public/anon/authenticated roles.
+  - Expose narrowly scoped PostgreSQL functions (RPCs) for app operations.
+  - Validate a role-specific session token and restrict Branch Admin
+    operations to the Admin's assigned branch.
+  - Require Super Admin credentials for employee account listing and
+    create/update operations.
+
+The app calls these functions through the Supabase client. A SECURITY DEFINER
+function must validate its inputs, role/session, branch ownership, and
+employee association; it should not trust a branch or employee ID supplied by
+the browser without checking it.
+
+Employee government identifiers, contact details, documents, attendance, and
+face embeddings are sensitive. Keep them private and limit access to the
+smallest set of users and functions needed. Employee account passwords are
+stored as bcrypt hashes; the original password cannot be viewed or recovered.
+The Super Admin can set a new password if an employee forgets it. The current
+employee-account workflow does not send an email recovery link. Super Admins
+can also create independent staff accounts that have their own name and are
+not linked to an employee directory record.
+
+
+8. EMPLOYEE ACCOUNT LIFECYCLE AND LOGIN FLOW
+--------------------------------------------
+There are two kinds of records in public.employee_account:
+
+  1. Employee-linked account:
+       employee_id is populated and references public.employee.id.
+       The displayed account name comes from the employee record.
+
+  2. Independent/standalone staff account:
+       employee_id is null and account_name stores the account's name.
+       It is not a person in the employee directory and has no employee
+       attendance, payroll, or leave record unless one is separately created.
+
+Both kinds have a login email, a password_hash, and account timestamps. Email
+is normalized to lowercase and must be unique across both kinds. The password
+is entered by the Super Admin when creating or resetting it. The database
+stores a bcrypt-style hash using pgcrypto; it never stores the original
+password. The dashboard cannot show a saved password. If it is forgotten, the
+employee contacts a Super Admin, who sets a replacement password. The current
+workflow does not send password recovery emails.
+
+The Super Admin employee-account SQL manages accounts. Employee-app login,
+sessions, and employee-scoped read RPCs are added by the authentication and
+data-access migrations. They do not create the Flutter user interface.
+
+Employee-app login flow:
+
+  1. Apply the database scripts in the order documented in
+     EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt. In brief, create the core schema,
+     employee accounts, authentication, required employee feature tables,
+     then employee_app_data_access.sql.
+
+  2. Call employee_app_login(p_email, p_password) through Supabase RPC.
+     Success returns one row with a 12-hour session token and the minimal
+     employee/branch profile. Invalid credentials, standalone accounts, and
+     non-active employees return no rows. The app must never query
+     employee_account or employee_app_session directly.
+
+  3. Store the returned session_token in secure device storage. Call
+     employee_app_get_profile(p_session_token) to revalidate the session and
+     retrieve the current profile. It returns no rows for an invalid/expired
+     token or an employee who is no longer active. Logout with
+     employee_app_logout(p_session_token), which deletes the session and
+     returns true if a row was revoked.
+
+  4. For an employee-linked account, employee_app_data_access.sql validates
+     the session, expiry, and active status for each protected call, then
+     resolves the employee ID from that session. The Flutter app must not
+     supply an employee ID to select whose private records to read.
+
+  5. For a standalone account, employee_id is null. Do not treat it as an
+     employee or grant access to employee attendance, payroll, documents, or
+     leave. Give standalone accounts only the separate app permissions
+     explicitly designed for them.
+
+  6. For a forgotten password, keep the selected admin-reset process:
+     a Super Admin sets a new password in Employee staff. The new login
+     function will automatically compare against the updated hash. If a
+     session table is added, password-reset logic should also revoke that
+     account's existing sessions.
+
+  7. Protect account and session tables with RLS and revoke direct client
+     access. Expose only narrowly scoped RPCs that validate account sessions
+     and enforce employee/standalone permissions. Never put the Supabase
+     service_role key in the browser.
+
+
+9. NEW PROJECT IMPLEMENTATION BRIEF
+------------------------------------
+Copy this section as a starter description for a new app/project:
+
+Build a multi-branch employee-management system using React and Supabase
+PostgreSQL. Provide administrator-facing employee profiles, attendance,
+leave, documents, and payroll-related records. TAFI Admins can manage
+employees across branches. Branch Admins can access only their assigned
+branch. Owner/Guest users can have explicitly read-only views. Do not assume
+employees have self-service accounts unless that feature is implemented.
+
+Add employee login accounts that can be linked to an employee record or
+created as independent staff accounts. A linked account uses employee_id and
+gets its name/branch from the employee relationship. An independent account
+has employee_id null, its own name, and no employee attendance/payroll data
+unless separately assigned. Store only a bcrypt-style password hash. Add a
+login RPC and short-lived account sessions; do not allow direct browser
+queries of credential tables. Scope employee RPCs to the logged-in employee.
+Independent accounts must receive only explicitly assigned permissions.
+Forgotten passwords are reset by a Super Admin; do not return or display
+stored password hashes.
+
+Each employee belongs to one branch and has an internal UUID, branch-specific
+employee code, name, position, personal/contact details, emergency contact,
+government identifiers, employment dates, employment status, employment
+classification, and daily rate. Keep status separate from classification.
+Enforce uniqueness of employee_code within a branch.
+
+Record one attendance row per employee per date. Include date, status, shift,
+late minutes, submitter/audit details, and a daily-rate snapshot. Support
+present, late, half-day, absent, day-off, and leave statuses. Provide monthly
+attendance history and summaries. Support manual entry and an optional
+consent-based facial attendance workflow. Process facial matching in the
+browser and do not store camera images.
+
+Include leave-credit balances, adjustments, leave requests/filed leave,
+reasons, date ranges, statuses, and optional supporting attachments. Enforce
+leave eligibility and credit calculations in the database, not only in the
+frontend.
+
+Include weekly SSS/PhilHealth/Pag-IBIG amounts, overtime, undertime, holiday
+pay, cash advances, loan repayments, other additions/deductions, and saved
+weekly payroll snapshots. Keep historical rate/payroll values stable when
+current employee data changes.
+
+Use foreign keys and database constraints for branch/employee relationships.
+Enable RLS, deny direct browser access to sensitive tables, and expose
+narrowly scoped RPC functions that validate role sessions and branch access.
+Use only the Supabase publishable key in the browser; never expose the
+service_role key. Apply SQL migrations in dependency order and document their
+prerequisites.
+
+
+10. SOURCE SQL FILES
+--------------------
+Foundational schema:
+  supabase/tafi_complete_schema.sql
+
+Employee personal profile fields and branch employee listing:
+  supabase/branch_employee_personal_information.sql
+  supabase/branch_employee_contributions.sql
+
+Leave and attendance:
+  supabase/branch_employee_leave_credits.sql
+  supabase/branch_employee_filed_leave_requests.sql
+  supabase/attendance_sick_emergency_leave.sql
+  supabase/attendance_period_controls.sql
+  supabase/attendance_period_access_mode.sql
+  supabase/branch_employee_attendance_shifts.sql
+
+Payroll details:
+  supabase/branch_employee_overtime_hours.sql
+  supabase/branch_employee_holiday_pay.sql
+  supabase/branch_employee_other_deductions.sql
+
+Documents and facial attendance:
+  supabase/tafi_employee_documents.sql
+  supabase/branch_employee_documents.sql
+  supabase/branch_automatic_facial_attendance.sql
+
+Super Admin employee account management:
+  supabase/super_admin_employee_accounts.sql
+  supabase/super_admin_standalone_employee_accounts.sql
+
+Employee app authentication:
+  supabase/employee_app_authentication.sql
+
+Review README.md and each SQL file's prerequisite comments for the correct
+installation order. Do not assume the foundational schema alone creates all
+employee features.
+
+
+11. CURRENT EMPLOYEE APP BACKEND
+--------------------------------
+The repository includes employee-app login/session RPCs and the
+supabase/employee_app_data_access.sql migration for employee-scoped profile,
+photo, attendance, leave, documents, contributions, loans, payroll, and
+report reads. It does not create the Flutter user interface. See
+EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt for the migration prerequisites, RPC
+parameters, returned information, and Flutter session-handling flow.
+
+CURRENT EMPLOYEE-ACCOUNT MANAGEMENT RPCs
+
+  super_admin_list_employee_staff(
+    p_super_admin_email text,
+    p_super_admin_password text
+  )
+    Returns employee-linked account rows containing employee_id,
+    employee_code, employee_name, branch_name, employment_status, account_id,
+    account_email, account_created_at, and password_updated_at. It never
+    returns password_hash.
+
+  super_admin_save_employee_account(
+    p_super_admin_email text,
+    p_super_admin_password text,
+    p_employee_id uuid,
+    p_account_email text,
+    p_new_password text default null
+  )
+    Creates or updates an employee-linked account and returns its account
+    UUID. A new account requires a password of at least 8 characters. When
+    updating an existing account, a null password leaves the current hash
+    unchanged; a supplied password replaces it.
+
+  super_admin_list_standalone_employee_accounts(
+    p_super_admin_email text,
+    p_super_admin_password text
+  )
+    Returns standalone account_id, account_name, account_email,
+    account_created_at, and password_updated_at. It never returns a hash.
+
+  super_admin_create_standalone_employee_account(
+    p_super_admin_email text,
+    p_super_admin_password text,
+    p_account_name text,
+    p_account_email text,
+    p_account_password text
+  )
+    Creates an account with no employee record and returns its account UUID.
+
+  super_admin_save_standalone_employee_account(
+    p_super_admin_email text,
+    p_super_admin_password text,
+    p_account_id uuid,
+    p_account_name text,
+    p_account_email text,
+    p_new_password text default null
+  )
+    Updates a standalone account and returns true. A null password keeps the
+    existing hash; a supplied password replaces it.
+
+These are management RPCs, not employee-login RPCs. They verify the supplied
+Super Admin email/password against public.super_admin using pgcrypto. They
+are SECURITY DEFINER functions; direct table access to employee_account is
+revoked, and each management function performs its own Super Admin check.
+Invalid credentials or invalid input raise a database exception, which
+Supabase returns in the RPC error field. Account passwords are stored using
+extensions.crypt with extensions.gen_salt('bf'); the original password and
+password_hash are not returned.
+
+EMPLOYEE APP AUTHENTICATION RPCs
+
+  employee_app_login(p_email, p_password)
+    Returns one row on success with session_token, session_expires_at,
+    account_id, employee_id, account_email, employee_code, employee_name,
+    branch_id, branch_name, and employment_status. Invalid credentials,
+    standalone accounts, and non-active employees return no rows.
+
+  employee_app_get_profile(p_session_token)
+    Validates that the token exists and has not expired, and returns the
+    current profile only if the linked employee is still active. Invalid,
+    expired, or inactive sessions return no rows.
+
+  employee_app_logout(p_session_token)
+    Deletes the session and returns true if a row was deleted.
+
+The employee app session expires after 12 hours. The session table has RLS
+enabled, with direct access revoked from public, anon, and authenticated;
+these SECURITY DEFINER RPCs are the client interface. Password changes and
+changes from active to another employment status revoke existing sessions.
+The employee_app_data_access.sql migration adds the employee-scoped read RPCs.
+Each validates the session, expiry, and current active status, then derives
+the employee ID from that session.
+
+CURRENT SESSION BEHAVIOR IN OTHER WORKSPACES
+
+  Super Admin:
+    super_admin_login(p_email, p_password) returns user_id, full_name, and
+    user_email, or no rows for an invalid login. It does not create a session
+    token or use a Super Admin session table. The dashboard sends the Super
+    Admin credentials with each management RPC.
+
+  TAFI Admin:
+    tafi_admin_login(p_email, p_password) returns session_token, admin_id,
+    admin_name, and admin_email; invalid credentials produce no rows.
+    tafi_admin_session stores the UUID token with a 12-hour expiry. Protected
+    functions check that the token exists and expires in the future.
+    tafi_admin_logout(p_session_token) deletes the token.
+
+  Branch Admin:
+    branch_admin_login(p_email, p_password) returns admin details, branch
+    details, and session_token; invalid credentials produce no rows.
+    branch_admin_session stores the token with a 12-hour expiry. Login also
+    deletes expired session rows. Protected functions use the token to find
+    the Branch Admin's branch. branch_admin_logout(p_session_token) deletes
+    the token and returns whether a row was revoked.
+
+  Guest:
+    guest_login(p_email, p_password) returns session_token,
+    guest_account_id, guest_name, and guest_email; invalid credentials raise
+    an exception. guest_session stores the token with a 12-hour expiry.
+    Protected functions validate the token and expiry.
+    guest_logout(p_session_token) deletes the token.
+
+Employee app tokens are separate from TAFI Admin, Branch Admin, and Guest
+tokens. Those other role systems continue to validate their own role-specific
+sessions; their tokens cannot authenticate an employee account.
+
+PROFILE AND ACCESS RULES FOR THE FLUTTER APP
+
+The employee login response includes a session token/expiry and basic
+employee/branch profile:
+
+  Linked account:
+    account_id, account_email, employee_id, employee_code, employee_name,
+    branch_id, branch_name, and employment_status.
+    employee_app_get_employee_info can return the full profile after login.
+    The employee login email (employee_account.email) may differ from
+    employee.email, which is the employee's profile contact address.
+
+  Standalone account:
+    employee_id is null. Standalone accounts cannot authenticate to the
+    employee app and have no employee-data access.
+
+Never return password_hash, and avoid returning government identifiers or
+other sensitive profile fields during login. The login RPC returns only basic
+profile information; the separate full-profile RPC returns government IDs and
+other fields for the authenticated employee only.
+
+Existing functions such as branch_admin_list_employees,
+tafi_admin_list_employees, and guest_list_employees are not employee-scoped:
+they validate Branch Admin, TAFI Admin, or Guest sessions and return data
+within that role's broader access scope. Do not use those functions as
+employee-dashboard endpoints. Use employee-specific login, session
+validation, logout, profile, attendance, payroll, and other data RPCs from
+the employee-app migrations. Each protected RPC derives the employee ID from
+the validated session instead of trusting an arbitrary employee ID from
+Flutter.
+
+MIGRATION ORDER FOR EMPLOYEE APP
+
+  1. supabase/tafi_complete_schema.sql
+       Creates the core branch, employee, and Super Admin tables.
+  2. supabase/super_admin_employee_accounts.sql
+       Creates employee_account for employee-linked accounts and the
+       Super Admin list/save RPCs.
+  3. supabase/super_admin_standalone_employee_accounts.sql
+       Makes employee_id nullable, adds account_name for standalone accounts,
+       and installs standalone-account Super Admin RPCs.
+  4. supabase/employee_app_authentication.sql
+       Creates employee_app_session and the employee_app_login,
+       employee_app_get_profile, and employee_app_logout RPCs. It allows only
+       active employee-linked accounts; standalone accounts are excluded.
+  5. Apply the employee feature migrations in the exact order listed in
+     EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt.
+  6. supabase/employee_app_data_access.sql
+       Adds employee-session-only read RPCs. It checks that all required
+       feature tables exist before creating the functions.
+
+The employee-app SQL has not been applied to the live Supabase project by
+this repository change. Apply and test it in a development project first.

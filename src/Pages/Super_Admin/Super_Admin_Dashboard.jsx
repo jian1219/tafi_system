@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Building2, Calculator, Crown, LogOut, Plus, ShieldCheck, UserRound } from 'lucide-react'
-import { createAccountant, createBranchWithAdmin, createGuestAccount, createTafiAdmin, listAccountants, listGuestAccounts, listSuperAdminBranches, listTafiAdmins } from '../../lib/supabase'
+import { Building2, Calculator, Crown, LogOut, Plus, ShieldCheck, UserRound, Users } from 'lucide-react'
+import { createAccountant, createBranchWithAdmin, createGuestAccount, createSuperAdminStandaloneEmployeeAccount, createTafiAdmin, listAccountants, listGuestAccounts, listSuperAdminBranches, listSuperAdminEmployeeStaff, listSuperAdminStandaloneEmployeeAccounts, listTafiAdmins, saveSuperAdminEmployeeAccount, saveSuperAdminStandaloneEmployeeAccount } from '../../lib/supabase'
 import useSessionStorageState from '../../lib/useSessionStorageState'
 import logoImage from '../../images/Tafi logo transparent.png'
 
@@ -28,6 +28,13 @@ const managementSections = [
 		icon: ShieldCheck
 	},
 	{
+		id: 'employee-staff',
+		label: 'Employee staff',
+		description: 'Manage employee-linked and independent staff accounts.',
+		countLabel: 'accounts',
+		icon: Users
+	},
+	{
 		id: 'guest-accounts',
 		label: 'Guest Account',
 		description: 'Create and review Guest account records. Guest sign-in is not enabled.',
@@ -35,6 +42,15 @@ const managementSections = [
 		icon: UserRound
 	}
 ]
+
+const employmentStatusLabels = {
+	active: 'Active',
+	resign: 'Resigned',
+	awol: 'AWOL',
+	terminated: 'Terminated',
+	suspended: 'Suspended',
+	inactive: 'Inactive'
+}
 
 export default function SuperAdminDashboard() {
 	const location = useLocation()
@@ -67,18 +83,33 @@ export default function SuperAdminDashboard() {
 	const [guestName, setGuestName] = useState('')
 	const [guestEmail, setGuestEmail] = useState('')
 	const [guestPassword, setGuestPassword] = useState('')
+	const [employeeStaff, setEmployeeStaff] = useState([])
+	const [employeeAccountDrafts, setEmployeeAccountDrafts] = useState({})
+	const [standaloneEmployeeAccounts, setStandaloneEmployeeAccounts] = useState([])
+	const [standaloneAccountDrafts, setStandaloneAccountDrafts] = useState({})
+	const [standaloneAccountName, setStandaloneAccountName] = useState('')
+	const [standaloneAccountEmail, setStandaloneAccountEmail] = useState('')
+	const [standaloneAccountPassword, setStandaloneAccountPassword] = useState('')
 
 	const loadBranches = async (event) => {
 		event.preventDefault()
 		setIsLoading(true)
 		setNotice('')
 		const { data, error } = await listSuperAdminBranches(superAdminEmail, superAdminPassword)
-		const [adminsResult, accountantsResult, guestAccountsResult] = error
-			? [{ data: null }, { data: null }, { data: null }]
+		const [
+			adminsResult,
+			accountantsResult,
+			guestAccountsResult,
+			employeeStaffResult,
+			standaloneAccountsResult
+		] = error
+			? [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }]
 			: await Promise.all([
 				listTafiAdmins(superAdminEmail, superAdminPassword),
 				listAccountants(superAdminEmail, superAdminPassword),
-				listGuestAccounts(superAdminEmail, superAdminPassword)
+				listGuestAccounts(superAdminEmail, superAdminPassword),
+				listSuperAdminEmployeeStaff(superAdminEmail, superAdminPassword),
+				listSuperAdminStandaloneEmployeeAccounts(superAdminEmail, superAdminPassword)
 			])
 		setIsLoading(false)
 
@@ -88,6 +119,10 @@ export default function SuperAdminDashboard() {
 			setTafiAdmins([])
 			setAccountants([])
 			setGuestAccounts([])
+			setEmployeeStaff([])
+			setEmployeeAccountDrafts({})
+			setStandaloneEmployeeAccounts([])
+			setStandaloneAccountDrafts({})
 			setNotice(error.message)
 			setNoticeType('error')
 			return
@@ -98,7 +133,27 @@ export default function SuperAdminDashboard() {
 		setTafiAdmins(adminsResult.data ?? [])
 		setAccountants(accountantsResult.data ?? [])
 		setGuestAccounts(guestAccountsResult.data ?? [])
-		const accountError = adminsResult.error || accountantsResult.error || guestAccountsResult.error
+		const loadedEmployeeStaff = employeeStaffResult.data ?? []
+		setEmployeeStaff(loadedEmployeeStaff)
+		setEmployeeAccountDrafts(Object.fromEntries(loadedEmployeeStaff.map((employee) => [
+			employee.employee_id,
+			{ accountEmail: employee.account_email ?? '', newPassword: '' }
+		])))
+		const loadedStandaloneAccounts = standaloneAccountsResult.data ?? []
+		setStandaloneEmployeeAccounts(loadedStandaloneAccounts)
+		setStandaloneAccountDrafts(Object.fromEntries(loadedStandaloneAccounts.map((account) => [
+			account.account_id,
+			{
+				accountName: account.account_name ?? '',
+				accountEmail: account.account_email ?? '',
+				newPassword: ''
+			}
+		])))
+		const accountError = adminsResult.error
+			|| accountantsResult.error
+			|| guestAccountsResult.error
+			|| employeeStaffResult.error
+			|| standaloneAccountsResult.error
 		setNotice(accountError
 			? `Super Admin verified, but account lists could not be loaded: ${accountError.message}`
 			: 'Super Admin verified. Management is unlocked for this page session.')
@@ -231,6 +286,160 @@ export default function SuperAdminDashboard() {
 		setNoticeType(refreshError ? 'error' : 'success')
 	}
 
+	const updateEmployeeAccountDraft = (employeeId, field, value) => {
+		setEmployeeAccountDrafts((current) => ({
+			...current,
+			[employeeId]: {
+				accountEmail: current[employeeId]?.accountEmail ?? '',
+				newPassword: current[employeeId]?.newPassword ?? '',
+				[field]: value
+			}
+		}))
+	}
+
+	const saveEmployeeAccount = async (event, employee) => {
+		event.preventDefault()
+		const draft = employeeAccountDrafts[employee.employee_id] ?? {
+			accountEmail: employee.account_email ?? '',
+			newPassword: ''
+		}
+		setIsLoading(true)
+		setNotice('')
+		const { error } = await saveSuperAdminEmployeeAccount({
+			superAdminEmail,
+			superAdminPassword,
+			employeeId: employee.employee_id,
+			accountEmail: draft.accountEmail,
+			newPassword: draft.newPassword
+		})
+
+		if (error) {
+			setIsLoading(false)
+			setNotice(error.message)
+			setNoticeType('error')
+			return
+		}
+
+		const { data, error: refreshError } = await listSuperAdminEmployeeStaff(
+			superAdminEmail,
+			superAdminPassword
+		)
+		setIsLoading(false)
+		if (refreshError) {
+			setNotice(`Employee account saved, but the list could not be refreshed: ${refreshError.message}`)
+			setNoticeType('error')
+			return
+		}
+
+		const loadedEmployeeStaff = data ?? []
+		setEmployeeStaff(loadedEmployeeStaff)
+		setEmployeeAccountDrafts(Object.fromEntries(loadedEmployeeStaff.map((staffMember) => [
+			staffMember.employee_id,
+			{ accountEmail: staffMember.account_email ?? '', newPassword: '' }
+		])))
+		setNotice(employee.account_id
+			? draft.newPassword
+				? `Account email and password updated for ${employee.employee_name}.`
+				: `Account email updated for ${employee.employee_name}.`
+			: `Employee account created for ${employee.employee_name}.`)
+		setNoticeType('success')
+	}
+
+	const refreshStandaloneEmployeeAccounts = async () => {
+		const { data, error } = await listSuperAdminStandaloneEmployeeAccounts(
+			superAdminEmail,
+			superAdminPassword
+		)
+		if (error) return error
+
+		const loadedAccounts = data ?? []
+		setStandaloneEmployeeAccounts(loadedAccounts)
+		setStandaloneAccountDrafts(Object.fromEntries(loadedAccounts.map((account) => [
+			account.account_id,
+			{
+				accountName: account.account_name ?? '',
+				accountEmail: account.account_email ?? '',
+				newPassword: ''
+			}
+		])))
+		return null
+	}
+
+	const updateStandaloneAccountDraft = (accountId, field, value) => {
+		setStandaloneAccountDrafts((current) => ({
+			...current,
+			[accountId]: {
+				accountName: current[accountId]?.accountName ?? '',
+				accountEmail: current[accountId]?.accountEmail ?? '',
+				newPassword: current[accountId]?.newPassword ?? '',
+				[field]: value
+			}
+		}))
+	}
+
+	const createStandaloneEmployeeAccount = async (event) => {
+		event.preventDefault()
+		setIsLoading(true)
+		setNotice('')
+		const { error } = await createSuperAdminStandaloneEmployeeAccount({
+			superAdminEmail,
+			superAdminPassword,
+			accountName: standaloneAccountName,
+			accountEmail: standaloneAccountEmail,
+			accountPassword: standaloneAccountPassword
+		})
+		if (error) {
+			setIsLoading(false)
+			setNotice(error.message)
+			setNoticeType('error')
+			return
+		}
+
+		setStandaloneAccountName('')
+		setStandaloneAccountEmail('')
+		setStandaloneAccountPassword('')
+		const refreshError = await refreshStandaloneEmployeeAccounts()
+		setIsLoading(false)
+		setNotice(refreshError
+			? `Standalone account created, but the list could not be refreshed: ${refreshError.message}`
+			: 'Standalone employee staff account created successfully.')
+		setNoticeType(refreshError ? 'error' : 'success')
+	}
+
+	const saveStandaloneEmployeeAccount = async (event, account) => {
+		event.preventDefault()
+		const draft = standaloneAccountDrafts[account.account_id] ?? {
+			accountName: account.account_name,
+			accountEmail: account.account_email,
+			newPassword: ''
+		}
+		setIsLoading(true)
+		setNotice('')
+		const { error } = await saveSuperAdminStandaloneEmployeeAccount({
+			superAdminEmail,
+			superAdminPassword,
+			accountId: account.account_id,
+			accountName: draft.accountName,
+			accountEmail: draft.accountEmail,
+			newPassword: draft.newPassword
+		})
+		if (error) {
+			setIsLoading(false)
+			setNotice(error.message)
+			setNoticeType('error')
+			return
+		}
+
+		const refreshError = await refreshStandaloneEmployeeAccounts()
+		setIsLoading(false)
+		setNotice(refreshError
+			? `Standalone account saved, but the list could not be refreshed: ${refreshError.message}`
+			: draft.newPassword
+				? `Account details and password updated for ${account.account_name}.`
+				: `Account details updated for ${account.account_name}.`)
+		setNoticeType(refreshError ? 'error' : 'success')
+	}
+
 	const activeManagementSection = managementSections.find((section) =>
 		section.id === activeSection
 	) ?? managementSections[0]
@@ -238,6 +447,7 @@ export default function SuperAdminDashboard() {
 		'branch-admins': branches.length,
 		accountants: accountants.length,
 		'tafi-admins': tafiAdmins.length,
+		'employee-staff': employeeStaff.length + standaloneEmployeeAccounts.length,
 		'guest-accounts': guestAccounts.length
 	}
 
@@ -264,8 +474,8 @@ export default function SuperAdminDashboard() {
 						<h2>{isAuthorized ? 'Administrator management' : 'Super Admin access'}</h2>
 						<p>
 							{isAuthorized
-								? 'Choose a sidebar section to manage branch, accountant, or TAFI Admin accounts.'
-								: 'Verify your credentials to manage branches and administrator accounts.'}
+								? 'Choose a sidebar section to manage branches, administrator accounts, or employee staff.'
+								: 'Verify your credentials to manage branches, accounts, and employee staff.'}
 						</p>
 					</div>
 				</section>
@@ -307,7 +517,7 @@ export default function SuperAdminDashboard() {
 						<aside className="super-admin-management-sidebar">
 							<div className="super-admin-sidebar-heading">
 								<p>Management</p>
-								<h2>Administrator accounts</h2>
+								<h2>Management sections</h2>
 							</div>
 							<nav className="super-admin-section-nav" aria-label="Administrator management">
 								{managementSections.map((section) => {
@@ -586,6 +796,293 @@ export default function SuperAdminDashboard() {
 												<p className="super-admin-empty-state">No Guest accounts have been created yet.</p>
 											)}
 										</section>
+									</>
+								)}
+
+								{activeSection === 'employee-staff' && (
+									<>
+									<section className="super-admin-management-panel super-admin-employee-staff-panel">
+										<div className="super-admin-panel-heading">
+											<UserRound size={19} aria-hidden="true" />
+											<div>
+												<h2>Create independent staff account</h2>
+												<p>
+													Create a staff login that is not linked to an employee record. Its name is
+													stored with the account.
+												</p>
+											</div>
+										</div>
+										<form
+											className="super-admin-branch-form"
+											onSubmit={createStandaloneEmployeeAccount}
+										>
+											<label>
+												<span>Account name</span>
+												<input
+													value={standaloneAccountName}
+													onChange={(event) => setStandaloneAccountName(event.target.value)}
+													autoComplete="name"
+													maxLength="200"
+													required
+												/>
+											</label>
+											<label>
+												<span>Account email</span>
+												<input
+													type="email"
+													value={standaloneAccountEmail}
+													onChange={(event) => setStandaloneAccountEmail(event.target.value)}
+													autoComplete="off"
+													required
+												/>
+											</label>
+											<label className="super-admin-full-width">
+												<span>Password (minimum 8 characters)</span>
+												<input
+													type="password"
+													value={standaloneAccountPassword}
+													onChange={(event) => setStandaloneAccountPassword(event.target.value)}
+													autoComplete="new-password"
+													minLength="8"
+													required
+												/>
+											</label>
+											<button
+												type="submit"
+												className="super-admin-action-button super-admin-full-width"
+												disabled={isLoading}
+											>
+												<Plus size={17} aria-hidden="true" />
+												{isLoading ? 'Creating...' : 'Create independent account'}
+											</button>
+										</form>
+									</section>
+
+									<section className="super-admin-management-panel super-admin-employee-staff-panel">
+										<div className="super-admin-panel-heading">
+											<Users size={19} aria-hidden="true" />
+											<div>
+												<h2>Independent staff accounts</h2>
+												<p>
+													{standaloneEmployeeAccounts.length} account
+													{standaloneEmployeeAccounts.length === 1 ? '' : 's'} not linked to employee records.
+													Leave a password blank to keep it unchanged.
+												</p>
+											</div>
+										</div>
+										{standaloneEmployeeAccounts.length ? (
+											<div className="super-admin-employee-table-wrap">
+												<table className="super-admin-employee-table">
+													<thead>
+														<tr>
+															<th scope="col">Account name</th>
+															<th scope="col">Account email</th>
+															<th scope="col">New / reset password</th>
+															<th scope="col">Action</th>
+														</tr>
+													</thead>
+													<tbody>
+														{standaloneEmployeeAccounts.map((account) => {
+															const formId = `standalone-account-form-${account.account_id}`
+															const draft = standaloneAccountDrafts[account.account_id] ?? {
+																accountName: account.account_name,
+																accountEmail: account.account_email,
+																newPassword: ''
+															}
+															return (
+																<tr key={account.account_id}>
+																	<td>
+																		<input
+																			form={formId}
+																			value={draft.accountName}
+																			onChange={(event) => updateStandaloneAccountDraft(
+																				account.account_id,
+																				'accountName',
+																				event.target.value
+																			)}
+																			aria-label={`Account name for ${account.account_name}`}
+																			maxLength="200"
+																			required
+																		/>
+																	</td>
+																	<td>
+																		<input
+																			form={formId}
+																			type="email"
+																			value={draft.accountEmail}
+																			onChange={(event) => updateStandaloneAccountDraft(
+																				account.account_id,
+																				'accountEmail',
+																				event.target.value
+																			)}
+																			aria-label={`Account email for ${account.account_name}`}
+																			autoComplete="off"
+																			required
+																		/>
+																	</td>
+																	<td>
+																		<input
+																			form={formId}
+																			type="password"
+																			value={draft.newPassword}
+																			onChange={(event) => updateStandaloneAccountDraft(
+																				account.account_id,
+																				'newPassword',
+																				event.target.value
+																			)}
+																			aria-label={`New or reset password for ${account.account_name}`}
+																			autoComplete="new-password"
+																			minLength="8"
+																			placeholder="Leave blank to keep current"
+																		/>
+																		<small>Password is hashed and cannot be viewed.</small>
+																	</td>
+																	<td>
+																		<form
+																			id={formId}
+																			onSubmit={(event) => saveStandaloneEmployeeAccount(event, account)}
+																		>
+																			<button
+																				type="submit"
+																				className="super-admin-action-button super-admin-employee-save-button"
+																				disabled={isLoading}
+																			>
+																				{isLoading
+																					? 'Saving...'
+																					: draft.newPassword
+																						? 'Save and reset'
+																						: 'Save account'}
+																			</button>
+																		</form>
+																	</td>
+																</tr>
+															)
+														})}
+													</tbody>
+												</table>
+											</div>
+										) : (
+											<p className="super-admin-empty-state">No independent staff accounts yet.</p>
+										)}
+									</section>
+
+									<section className="super-admin-management-panel super-admin-employee-staff-panel">
+										<div className="super-admin-panel-heading">
+											<Users size={19} aria-hidden="true" />
+											<div>
+												<h2>Employee staff accounts</h2>
+												<p>
+													{employeeStaff.length} employee{employeeStaff.length === 1 ? '' : 's'} listed.
+													Leave an existing password field blank to keep that password.
+												</p>
+											</div>
+										</div>
+										<p className="super-admin-password-security-note">
+											Passwords are stored as secure hashes and can never be viewed here. To help an employee
+											who forgot a password, enter a new password in their row and save it.
+										</p>
+										{employeeStaff.length ? (
+											<div className="super-admin-employee-table-wrap">
+												<table className="super-admin-employee-table">
+													<thead>
+														<tr>
+															<th scope="col">Employee</th>
+															<th scope="col">Branch</th>
+															<th scope="col">Employment</th>
+															<th scope="col">Account email</th>
+															<th scope="col">Password</th>
+															<th scope="col">Action</th>
+														</tr>
+													</thead>
+													<tbody>
+														{employeeStaff.map((employee) => {
+															const formId = `employee-account-form-${employee.employee_id}`
+															const draft = employeeAccountDrafts[employee.employee_id] ?? {
+																accountEmail: employee.account_email ?? '',
+																newPassword: ''
+															}
+															const hasAccount = Boolean(employee.account_id)
+															return (
+																<tr key={employee.employee_id}>
+																	<td>
+																		<strong>{employee.employee_name}</strong>
+																		<span>{employee.employee_code}</span>
+																	</td>
+																	<td>{employee.branch_name}</td>
+																	<td>
+																		{employmentStatusLabels[employee.employment_status]
+																			?? employee.employment_status
+																			?? 'Not set'}
+																	</td>
+																	<td>
+																		<input
+																			form={formId}
+																			type="email"
+																			value={draft.accountEmail}
+																			onChange={(event) => updateEmployeeAccountDraft(
+																				employee.employee_id,
+																				'accountEmail',
+																				event.target.value
+																			)}
+																			aria-label={`Account email for ${employee.employee_name}`}
+																			autoComplete="off"
+																			required
+																		/>
+																	</td>
+																	<td>
+																		<input
+																			form={formId}
+																			type="password"
+																			value={draft.newPassword}
+																			onChange={(event) => updateEmployeeAccountDraft(
+																				employee.employee_id,
+																				'newPassword',
+																				event.target.value
+																			)}
+																			aria-label={`New or reset password for ${employee.employee_name}`}
+																			autoComplete="new-password"
+																			minLength="8"
+																			required={!hasAccount}
+																			placeholder={hasAccount
+																				? 'Enter new password to reset'
+																				: 'Set initial password'}
+																		/>
+																		<small>
+																			{hasAccount
+																				? 'Password is hashed. Leave blank to keep it.'
+																				: 'At least 8 characters.'}
+																		</small>
+																	</td>
+																	<td>
+																		<form
+																			id={formId}
+																			onSubmit={(event) => saveEmployeeAccount(event, employee)}
+																		>
+																			<button
+																				type="submit"
+																				className="super-admin-action-button super-admin-employee-save-button"
+																				disabled={isLoading}
+																			>
+																				{isLoading
+																					? 'Saving...'
+																					: hasAccount
+																						? draft.newPassword
+																							? 'Save and reset'
+																							: 'Save email'
+																						: 'Create account'}
+																			</button>
+																		</form>
+																	</td>
+																</tr>
+															)
+														})}
+													</tbody>
+												</table>
+											</div>
+										) : (
+											<p className="super-admin-empty-state">No employee records were found.</p>
+										)}
+									</section>
 									</>
 								)}
 							</div>

@@ -125,6 +125,54 @@ Branch Admins can upload, view, and download incident reports, investigation
 reports, employee contracts, and employee evaluations for employees in their
 assigned branch. These records are also visible to TAFI Admins.
 
+## Super Admin employee staff accounts
+
+Run `supabase/super_admin_employee_accounts.sql` after
+`supabase/tafi_complete_schema.sql`. The Super Admin Dashboard's Employee staff
+section lists employees from every branch and lets the Super Admin create an
+employee account, change its login email, or set a replacement password.
+Employee names and branch details are read from the existing employee and
+branch records; only account credentials are stored in `employee_account`.
+Passwords are stored as bcrypt hashes and are never returned to the dashboard.
+Employees who forget their password must contact a Super Admin, who can set a
+new password for them.
+
+To also create staff accounts that are not linked to an employee record, run
+`supabase/super_admin_standalone_employee_accounts.sql` after
+`supabase/super_admin_employee_accounts.sql`. The Employee staff section then
+supports creating and managing independent accounts with their own name,
+email, and hashed password.
+
+For Flutter employee-app authentication, apply
+`supabase/employee_app_authentication.sql` after the standalone-account
+migration. It adds `employee_app_login`, `employee_app_get_profile`, and
+`employee_app_logout`. Login is restricted to employee-linked accounts whose
+`employee.employment_status` is `active`; standalone accounts cannot sign in
+to employee data. Sessions expire after 12 hours. Password changes and
+changes from active to another employment status revoke existing sessions.
+
+After applying the employee feature migrations listed in
+`EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt`, apply
+`supabase/employee_app_data_access.sql`. It adds read-only employee-session
+RPCs for the employee's profile, photo, attendance, leave, documents,
+contributions, loans, payroll, and reports. Each function validates the
+employee session and selects data only for its linked active employee. The
+Flutter app must use these RPCs rather than reading private tables or using
+admin/guest RPCs. The guide contains the exact migration order, RPC names,
+parameters, and Flutter session-handling flow.
+
+For private employee-to-employee direct and group messaging, apply
+`supabase/employee_app_messaging.sql` after the employee app data-access
+migration. It uses the same validated employee session and exposes secure chat
+RPCs without granting direct access to chat tables. See
+`EMPLOYEE_MESSAGING_SUPABASE_GUIDE.txt` for the table/column reference, API,
+polling flow, and deployment checklist.
+
+To display a chat participant's employee profile photo, apply
+`supabase/employee_app_chat_employee_photo.sql` after the messaging migration.
+The photo RPC only returns an active employee's photo to another employee who
+shares an active conversation with them.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

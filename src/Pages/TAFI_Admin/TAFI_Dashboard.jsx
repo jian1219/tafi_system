@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Home, LogOut, MinusCircle, Package, PlusCircle, Receipt, ShieldCheck, Trophy, Users, Wallet } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Home, LogOut, Megaphone, MinusCircle, Package, PlusCircle, Receipt, ShieldCheck, Trophy, Users, Wallet } from 'lucide-react'
 import {
 	listTafiAdminStockInScans,
 	listTafiAdminStockInventory,
@@ -29,6 +29,8 @@ const TafiBranchCDJ = lazy(() => import('./TAFI_Branch_cdj'))
 const TafiTafiCDJ = lazy(() => import('./TAFI_TAFI_cdj'))
 const TafiAPSubsidiaryLedger = lazy(() => import('./TAFI_AP_Subsidiary_Ledger'))
 const TafiSales = lazy(() => import('./TAFI_Sales'))
+const TafiConnectAnnouncement = lazy(() => import('./TAFI_Connect_Announcement'))
+const TafiConnectEmployeeAccount = lazy(() => import('./TAFI_Connect_Employee_Account'))
 import logoImage from '../../images/Tafi logo transparent.png'
 
 const navigationGroups = [
@@ -85,6 +87,14 @@ const navigationGroups = [
 			{ id: 'inventory-log', label: 'Branch Usage Log', icon: ClipboardList }
 		]
 	},
+	{
+		id: 'tafi-connect',
+		label: 'TAFI Connect',
+		items: [
+			{ id: 'announcements', label: 'Announcement', icon: Megaphone },
+			{ id: 'employee-accounts', label: 'Employee Account', icon: Users }
+		]
+	}
 ]
 const overviewNavigationItem = { id: 'overview', label: 'Overview', icon: Home }
 const navigationItems = [overviewNavigationItem, ...navigationGroups.flatMap((group) => group.items)]
@@ -301,6 +311,18 @@ export default function TafiDashboard() {
 						)
 						: activePage === 'employees'
 						? <TafiEmployee sessionToken={tafiAdmin.session_token} />
+						: activePage === 'announcements'
+							? (
+								<Suspense fallback={<p className="other-deduction-message" role="status">Loading announcements…</p>}>
+									<TafiConnectAnnouncement sessionToken={tafiAdmin.session_token} />
+								</Suspense>
+							)
+						: activePage === 'employee-accounts'
+							? (
+								<Suspense fallback={<p className="other-deduction-message" role="status">Loading employee accounts…</p>}>
+									<TafiConnectEmployeeAccount sessionToken={tafiAdmin.session_token} />
+								</Suspense>
+							)
 						: activePage === 'attendance'
 							? <TafiEmployeeAttendance sessionToken={tafiAdmin.session_token} />
 							: activePage === 'rankings'

@@ -126,6 +126,7 @@ function getEmployeeProfile(employee) {
 		pagibigNumber: employee.pagibig_number ?? '',
 		philhealthNumber: employee.philhealth_number ?? '',
 		employmentStatus: employee.employment_status ?? 'active',
+		employmentStatusDate: employee.employment_status_date ?? '',
 		employmentClassification: employee.employment_classification ?? ''
 	}
 }
@@ -590,6 +591,10 @@ export default function TafiEmployee({ sessionToken, readOnly = false }) {
 			setProfileError('Regular start date cannot be in the future.')
 			return
 		}
+		if (profileForm.employmentStatusDate && profileForm.employmentStatusDate > todayDateKey) {
+			setProfileError('Employee status date cannot be in the future.')
+			return
+		}
 		if (profileForm.hireDate && profileForm.probationaryDate
 			&& profileForm.probationaryDate < profileForm.hireDate) {
 			setProfileError('Probationary start date cannot be before the trainee hire date.')
@@ -635,6 +640,7 @@ export default function TafiEmployee({ sessionToken, readOnly = false }) {
 			pagibig_number: profileForm.pagibigNumber.trim() || null,
 			philhealth_number: profileForm.philhealthNumber.trim() || null,
 			employment_status: profileForm.employmentStatus,
+			employment_status_date: profileForm.employmentStatusDate || null,
 			employment_classification: profileForm.employmentClassification
 		}
 		setEmployees((current) => current.map((employee) =>
@@ -984,6 +990,7 @@ export default function TafiEmployee({ sessionToken, readOnly = false }) {
 								<strong>
 									{employmentStatusLabels[selectedEmployee.employment_status] ?? selectedEmployee.employment_status}
 								</strong>
+								<small>Effective date: {formatDate(selectedEmployee.employment_status_date)}</small>
 							</div>
 						</div>
 
@@ -1129,6 +1136,15 @@ export default function TafiEmployee({ sessionToken, readOnly = false }) {
 												<option value="inactive">Inactive (legacy)</option>
 											)}
 										</select>
+									</label>
+									<label>
+										<span>Employee status effective date</span>
+										<input
+											type="date"
+											max={todayDateKey}
+											value={profileForm.employmentStatusDate}
+											onChange={(event) => updateProfileField('employmentStatusDate', event.target.value)}
+										/>
 									</label>
 									<label>
 										<span>Employment classification</span>

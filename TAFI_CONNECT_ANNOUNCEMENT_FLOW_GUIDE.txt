@@ -1,0 +1,225 @@
+TAFI CONNECT ANNOUNCEMENTS - FLOW GUIDE
+=======================================
+
+PURPOSE
+-------
+This guide explains how an announcement moves from the TAFI Admin dashboard,
+through Supabase, and into the Flutter employee app.
+
+
+OVERVIEW
+--------
+TAFI Admin creates an announcement containing text, an optional image/file,
+and a publish date/time.
+
+  TAFI Admin web dashboard
+      |
+      | TAFI Admin session-validated RPCs
+      v
+  Supabase: public.tafi_connect_announcement
+      |
+      | Employee session-validated RPCs
+      v
+  Flutter employee app
+
+The announcement table and attachment bytes are private. Neither the web app
+nor Flutter should read or write the table directly; use the RPCs described
+below.
+
+
+SUPABASE SETUP
+--------------
+Apply this migration to the Supabase project before using the feature:
+
+  supabase/tafi_connect_announcements.sql
+
+Run it after the required TAFI Admin management and employee-app
+authentication/data-access migrations. It creates:
+
+  public.tafi_connect_announcement
+    id                       Announcement UUID
+    body                     Optional text, up to 10,000 characters
+    attachment_name          Optional uploaded file name
+    attachment_content_type  Optional MIME type
+    attachment_data          Private file bytes, maximum 20 MB
+    publish_at               Timestamp with time zone
+    created_by_tafi_admin_id TAFI Admin who created the announcement
+    created_at               Creation timestamp
+
+Direct access is revoked and row-level security is enabled. RPCs validate
+their caller's session token before accessing announcement data.
+
+
+TAFI ADMIN FLOW
+---------------
+The TAFI Admin dashboard contains the TAFI Connect > Announcement page. The
+page lets an administrator:
+
+  1. Enter announcement text, attach an optional image/file, and choose a
+     publish date and time.
+  2. Save the announcement.
+  3. View the scheduled and already published announcements.
+  4. Download an attachment or delete an announcement.
+
+Admin RPCs:
+
+  tafi_admin_create_announcement(
+    p_session_token uuid,
+    p_body text,
+    p_attachment_name text,
+    p_attachment_content_type text,
+    p_attachment_base64 text,
+    p_publish_at timestamptz
+  )
+    Creates an announcement and returns its UUID. At least text or an
+    attachment is required. The web page sends publish_at as an ISO timestamp
+    with a time-zone offset.
+
+  tafi_admin_list_announcements(
+    p_session_token uuid,
+    p_limit integer = 100
+  )
+    Lists scheduled and published announcements, newest publish time first.
+
+  tafi_admin_get_announcement_attachment(
+    p_session_token uuid,
+    p_announcement_id uuid
+  )
+    Returns file_name, content_type, and file_base64 for an attachment.
+
+  tafi_admin_delete_announcement(
+    p_session_token uuid,
+    p_announcement_id uuid
+  )
+    Deletes the announcement and its attachment.
+
+Supported attachments are PDF, Word, Excel, plain text, JPEG, PNG, and WebP.
+The maximum file size is 20 MB. The admin session token is different from the
+employee-app session token.
+
+
+FLUTTER EMPLOYEE ACCESS
+-----------------------
+Only a valid employee-app session for an active employee can call the
+employee announcement RPCs. The app should use the session token returned by
+employee_app_login. The account must be linked to an employee record; a
+standalone staff account without an employee identity cannot use these RPCs.
+
+Flutter RPCs:
+
+  employee_app_list_announcements(
+    p_session_token uuid,
+    p_limit integer = 50
+  )
+    Returns only announcements whose publish_at is now or earlier. The limit
+    must be between 1 and 100. Rows are ordered newest first.
+
+    Response fields:
+      announcement_id
+      body
+      attachment_name
+      attachment_content_type
+      attachment_size_bytes
+      publish_at
+      created_at
+
+  employee_app_get_announcement_attachment(
+    p_session_token uuid,
+    p_announcement_id uuid
+  )
+    Returns file_name, content_type, and file_base64 for an attachment on a
+    published announcement. Future announcements and announcements without
+    attachments are not downloadable through this RPC.
+
+
+EXAMPLE FLUTTER CALLS
+---------------------
+Load the announcement feed when the employee opens the announcement screen:
+
+  final response = await supabase.rpc(
+    'employee_app_list_announcements',
+    params: {
+      'p_session_token': sessionToken,
+      'p_limit': 50,
+    },
+  );
+
+  final announcements = List<Map<String, dynamic>>.from(response);
+
+Display each row:
+
+  * Show body when it is not null or empty.
+  * Format publish_at as the announcement's published date and time. Parse it
+    as a timezone-aware timestamp and display it in the device's local time.
+  * Show an attachment control only when attachment_name is not null.
+  * Use announcement_id when requesting the attachment.
+
+Download or display the attachment only when the user opens it:
+
+  import 'dart:convert';
+
+  final response = await supabase.rpc(
+    'employee_app_get_announcement_attachment',
+    params: {
+      'p_session_token': sessionToken,
+      'p_announcement_id': announcementId,
+    },
+  );
+
+  if (response.isEmpty) {
+    // Show an appropriate "attachment not found" message.
+    return;
+  }
+
+  final attachment = Map<String, dynamic>.from(response.first as Map);
+  final bytes = base64Decode(attachment['file_base64'] as String);
+  final fileName = attachment['file_name'] as String;
+  final contentType = attachment['content_type'] as String;
+
+Use bytes and contentType to render an image or pass the document to the
+appropriate download/open flow. Do not fetch attachment bytes for every item
+when loading the feed; the list RPC returns attachment metadata only.
+
+
+SCHEDULED ANNOUNCEMENTS AND REFRESH
+----------------------------------
+The database filters the employee feed using publish_at <= now(). A scheduled
+announcement is therefore not returned before its publish time. The employee
+app may reload the feed when:
+
+  * The announcement screen is opened.
+  * The employee pulls to refresh or taps a refresh control.
+  * The app returns to the foreground.
+
+This feature currently uses RPC-based loading; it does not define an
+announcement Realtime event. If the screen stays open across a scheduled
+publish time, reload the feed to show the newly available announcement.
+
+
+ERROR HANDLING AND SECURITY
+---------------------------
+* Handle RPC errors and expired/invalid employee sessions explicitly.
+* If the attachment RPC returns no rows, show a clear unavailable-attachment
+  message.
+* Do not query public.tafi_connect_announcement directly from Flutter.
+* Do not put a Supabase service-role key in the Flutter app.
+* Keep session tokens private; do not log them.
+* The database remains authoritative for publication time and access checks.
+
+
+FILES IN THIS REPOSITORY
+------------------------
+TAFI Admin page:
+  src/Pages/TAFI_Admin/TAFI_Connect_Announcement.jsx
+
+TAFI Admin navigation:
+  src/Pages/TAFI_Admin/TAFI_Dashboard.jsx
+
+Supabase RPC wrappers used by the web app:
+  src/lib/supabase.js
+
+Supabase migration:
+  supabase/tafi_connect_announcements.sql
+
+Employee app Supabase setup guide:
+  EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt

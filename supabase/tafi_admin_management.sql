@@ -87,7 +87,8 @@ alter table public.employee
   add column if not exists emergency_contact_number text,
   add column if not exists emergency_contact_relationship text,
   add column if not exists civil_status text,
-  add column if not exists place_of_birth text;
+  add column if not exists place_of_birth text,
+  add column if not exists employment_status_date date;
 
 alter table public.employee
   drop constraint if exists employee_employment_status_check;
@@ -646,6 +647,7 @@ returns table (
   employee_name text,
   employee_position text,
   employment_status text,
+  employment_status_date date,
   email text,
   phone text,
   emergency_contact_name text,
@@ -681,7 +683,7 @@ begin
 
   return query
   select e.id, e.branch_id, b.name, e.employee_code, e.name, e.position,
-    e.employment_status, e.email, e.phone, e.emergency_contact_name,
+    e.employment_status, e.employment_status_date, e.email, e.phone, e.emergency_contact_name,
     e.emergency_contact_number, e.emergency_contact_relationship,
     e.address, e.gender, e.civil_status, e.birthday, e.place_of_birth,
     e.tin_number, e.sss_number, e.pagibig_number, e.philhealth_number,
@@ -1785,6 +1787,10 @@ drop function if exists public.tafi_admin_update_employee_profile(
   uuid, uuid, text, text, date, text, text, date, date, date,
   text, text, text, text, text, text, text, text, text, text
 );
+drop function if exists public.tafi_admin_update_employee_profile(
+  uuid, uuid, text, text, text, date, text, text, date, date, date,
+  text, text, text, text, text, text, text, text, text, text, date
+);
 
 create or replace function public.tafi_admin_update_employee_profile(
   p_session_token uuid,
@@ -1807,7 +1813,8 @@ create or replace function public.tafi_admin_update_employee_profile(
   p_emergency_contact_number text,
   p_emergency_contact_relationship text,
   p_place_of_birth text,
-  p_employment_status text
+  p_employment_status text,
+  p_employment_status_date date
 )
 returns boolean
 language plpgsql
@@ -1836,6 +1843,11 @@ begin
       and p_regular_start_date is not null
       and p_regular_start_date < coalesce(p_probationary_start_date, p_hire_date)) then
     raise exception 'Enter a valid employee profile and employment stage dates in chronological order';
+  end if;
+
+  if p_employment_status_date is not null
+    and p_employment_status_date > current_date then
+    raise exception 'Employee status date cannot be in the future';
   end if;
 
   if p_gender is not null and p_gender not in ('Male', 'Female', 'Other', 'Prefer not to say') then
@@ -1878,6 +1890,7 @@ begin
     philhealth_number = nullif(trim(p_philhealth_number), ''),
     employment_classification = p_employment_classification,
     employment_status = p_employment_status,
+    employment_status_date = p_employment_status_date,
     updated_at = now()
   where id = p_employee_id;
 
@@ -2358,7 +2371,7 @@ revoke all on function public.tafi_admin_list_overtime_hours(uuid, uuid, date, d
 revoke all on function public.tafi_admin_list_undertime_deductions(uuid, uuid, date, date) from public;
 revoke all on function public.tafi_admin_create_employee(uuid, uuid, text, text, text) from public;
 revoke all on function public.tafi_admin_save_attendance(uuid, uuid, date, jsonb) from public;
-revoke all on function public.tafi_admin_update_employee_profile(uuid, uuid, text, text, text, date, text, text, date, date, date, text, text, text, text, text, text, text, text, text, text) from public;
+revoke all on function public.tafi_admin_update_employee_profile(uuid, uuid, text, text, text, date, text, text, date, date, date, text, text, text, text, text, text, text, text, text, text, date) from public;
 revoke all on function public.tafi_admin_get_weekly_payroll_data(uuid, uuid, date, date) from public;
 revoke all on function public.tafi_admin_update_employee_daily_rate(uuid, uuid, numeric) from public;
 revoke all on function public.tafi_admin_list_attendance(uuid, uuid, date, date) from public;
@@ -2391,7 +2404,7 @@ grant execute on function public.tafi_admin_list_overtime_hours(uuid, uuid, date
 grant execute on function public.tafi_admin_list_undertime_deductions(uuid, uuid, date, date) to anon, authenticated;
 grant execute on function public.tafi_admin_create_employee(uuid, uuid, text, text, text) to anon, authenticated;
 grant execute on function public.tafi_admin_save_attendance(uuid, uuid, date, jsonb) to anon, authenticated;
-grant execute on function public.tafi_admin_update_employee_profile(uuid, uuid, text, text, text, date, text, text, date, date, date, text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.tafi_admin_update_employee_profile(uuid, uuid, text, text, text, date, text, text, date, date, date, text, text, text, text, text, text, text, text, text, text, date) to anon, authenticated;
 grant execute on function public.tafi_admin_get_weekly_payroll_data(uuid, uuid, date, date) to anon, authenticated;
 grant execute on function public.tafi_admin_update_employee_daily_rate(uuid, uuid, numeric) to anon, authenticated;
 grant execute on function public.tafi_admin_list_attendance(uuid, uuid, date, date) to anon, authenticated;

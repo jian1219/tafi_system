@@ -1,0 +1,486 @@
+TAFI EMPLOYEE APP
+SUPABASE TABLE AND RPC REFERENCE
+================================
+
+PURPOSE
+-------
+This reference describes the employee-related Supabase schema and access
+patterns in this repository for a separate employee app. It is based on the
+SQL files listed at the end of this document. It does not contain passwords,
+tokens, environment variables, or service-role credentials.
+
+The employee authentication migration exists in the repository as
+supabase/employee_app_authentication.sql. It must be applied to the target
+Supabase project before its RPCs exist there. The feature data tables are
+protected with RLS and direct table grants are revoked from public, anon, and
+authenticated. The app must use narrowly scoped RPCs rather than selecting
+these tables directly.
+
+
+1. EMPLOYEE APP AUTHENTICATION
+------------------------------
+After applying the required account migrations and
+supabase/employee_app_authentication.sql:
+
+  public.employee_app_login(p_email text, p_password text)
+    Success returns one row:
+      session_token uuid
+      session_expires_at timestamptz
+      account_id uuid
+      employee_id uuid
+      account_email text
+      employee_code text
+      employee_name text
+      branch_id uuid
+      branch_name text
+      employment_status text
+
+    Invalid credentials, standalone accounts, and employees whose status is
+    not active return no rows. Only employee-linked accounts may log in.
+
+  public.employee_app_get_profile(p_session_token uuid)
+    Returns:
+      account_id uuid
+      employee_id uuid
+      account_email text
+      employee_code text
+      employee_name text
+      branch_id uuid
+      branch_name text
+      employment_status text
+      session_expires_at timestamptz
+
+    Invalid/expired tokens and non-active employees return no rows.
+
+  public.employee_app_logout(p_session_token uuid)
+    Deletes the session and returns boolean indicating whether a session row
+    was deleted.
+
+Sessions expire after 12 hours. The session table has RLS enabled and direct
+access revoked. Password changes and employment-status changes away from
+active revoke existing sessions. Future data RPCs must validate the session
+and current active status themselves. They must derive the employee ID from
+the session, not trust an employee ID supplied by the app.
+
+
+2. PROFILE PHOTO
+----------------
+Existing table: public.employee_profile_photo
+
+  employee_id uuid
+    Primary key; references public.employee(id), ON DELETE CASCADE.
+  content_type text
+    Limited to image/jpeg, image/png, or image/webp.
+  image_data bytea
+    Binary image bytes. Existing Super Admin/Tafi Admin write functions limit
+    photos to 2 MB.
+  updated_at timestamptz
+
+RLS is enabled. Direct privileges are revoked from public, anon, and
+authenticated. There is no employee-session photo RPC yet.
+
+Existing role-specific RPCs (do not use with an employee session):
+
+  tafi_admin_get_employee_photo(
+    p_session_token uuid,
+    p_employee_id uuid
+  )
+    Returns content_type text, photo_base64 text.
+    Requires a valid TAFI Admin session.
+
+  tafi_admin_save_employee_photo(
+    p_session_token uuid,
+    p_employee_id uuid,
+    p_content_type text,
+    p_photo_base64 text
+  )
+    Returns boolean. Requires a valid TAFI Admin session.
+
+  branch_admin_get_employee_photo(
+    p_session_token uuid,
+    p_employee_code text
+  )
+    Returns content_type text, photo_base64 text.
+    Requires a valid Branch Admin session and resolves the employee inside
+    that Branch Admin's branch.
+
+For the employee app, add employee-session-secured read/write RPCs. The app
+should send the session token, content type, and base64 image for an upload;
+the RPC should derive the employee ID from the token. Do not accept an
+arbitrary employee ID from the client.
+
+
+3. ATTENDANCE
+-------------
+Existing table: public.employee_attendance
+
+  id uuid primary key default gen_random_uuid()
+  employee_id uuid not null references public.employee(id) ON DELETE RESTRICT
+  attendance_date date not null
+  shift text nullable
+    Allowed values:
+      9am-2pm | 6pm-9pm
+      11am-4pm | 6pm-9pm
+      1pm-9pm
+  status text not null
+    Allowed values:
+      not_marked, present, present_late, half_day, absent,
+      maternity_leave, paternity_leave, authorized_leave, birthday_leave,
+      sick_leave, emergency_leave, vl_with_pay, vl_without_pay, day_off
+  late_minutes integer not null default 0
+  daily_rate_snapshot numeric(12,2) not null default 0
+  late_deduction numeric(12,2) generated from daily_rate_snapshot and
+    late_minutes
+  submitted_by uuid nullable, references public.branch_admin(id)
+  submitted_by_tafi_admin_id uuid nullable, references public.tafi_admin(id)
+  created_at timestamptz
+  updated_at timestamptz
+
+There is a unique constraint on (employee_id, attendance_date). A
+present_late row must have late_minutes > 0; all other statuses require
+late_minutes = 0. Shift is added by branch_employee_contributions.sql;
+submitted_by_tafi_admin_id is added by TAFI Admin migrations. RLS is enabled
+and direct privileges are revoked from public, anon, and authenticated.
+
+Existing attendance RPCs are role-scoped, not employee-scoped:
+
+  branch_admin_list_attendance(
+    p_session_token uuid,
+    p_start_date date,
+    p_end_date date
+  )
+    Returns employee_code, attendance_date, shift, status, late_minutes.
+    Uses the Branch Admin session to limit output to that branch.
+
+  branch_admin_list_attendance_history(
+    p_session_token uuid,
+    p_offset integer default 0,
+    p_limit integer default 500
+  )
+    Returns employee_code, employee_name, employee_position,
+    attendance_date, shift, status, late_minutes, daily_rate_snapshot.
+    Uses the Branch Admin session and branch.
+
+  tafi_admin_list_attendance(
+    p_session_token uuid,
+    p_branch_id uuid,
+    p_start_date date,
+    p_end_date date
+  )
+    Returns employee_code, attendance_date, shift, status, late_minutes.
+    Uses a TAFI Admin session and can query the requested branch.
+
+Do not pass an employee app token to these functions. Add employee-app
+attendance RPCs that derive the employee from the employee session.
+
+
+4. LEAVE REQUESTS, CREDITS, AND ATTACHMENTS
+-------------------------------------------
+Existing table: public.branch_employee_leave_request
+
+  id uuid primary key default gen_random_uuid()
+  branch_id uuid not null references public.branch(id) ON DELETE CASCADE
+  employee_code text not null
+  start_date date not null
+  end_date date not null
+  credit_days numeric(8,2) not null
+  leave_type text not null default 'vl_with_pay'
+  reason text not null
+  status text not null default 'pending'
+  requested_by_branch_admin_id uuid nullable
+  requested_by_tafi_admin_id uuid nullable
+  created_at timestamptz
+  updated_at timestamptz
+
+Employee association is by (branch_id, employee_code), referencing
+public.employee(branch_id, employee_code). end_date must be on or after
+start_date. Status values are pending, approved, rejected. The request must
+have exactly one requester administrator ID populated. credit_days can be
+zero or greater in the filed-leave schema. Leave types:
+vl_with_pay, vl_without_pay, maternity_leave, paternity_leave,
+birthday_leave, authorized_leave, sick_leave, emergency_leave.
+
+RLS is enabled; direct table privileges are revoked from public, anon, and
+authenticated.
+
+Existing table: public.branch_employee_leave_credit_adjustment
+
+  id uuid primary key
+  branch_id uuid
+  employee_code text
+  credit_days numeric(8,2)
+  reason text
+  created_by_tafi_admin_id uuid
+  created_at timestamptz
+
+It is branch/employee-code scoped and used with attendance history to
+calculate credits. RLS is enabled and direct privileges are revoked.
+
+Existing table: public.branch_employee_leave_request_attachment
+
+  id uuid primary key
+  leave_request_id uuid references the request, ON DELETE CASCADE
+  file_name text (1-255 trimmed characters)
+  content_type text (PDF, JPEG, PNG, or WebP)
+  file_data bytea (1 byte to 20 MB)
+  uploaded_by_branch_admin_id uuid nullable
+  uploaded_by_tafi_admin_id uuid nullable
+  created_at timestamptz
+
+Exactly one administrator uploader ID must be set. RLS is enabled and direct
+privileges are revoked. There is no employee-session attachment RPC.
+
+Existing Branch Admin RPCs (they are not employee-session RPCs):
+
+  branch_admin_list_employee_leave_requests(p_session_token uuid)
+    Returns id, employee_code, employee_name, employee_position, start_date,
+    end_date, credit_days, reason, status, created_at.
+
+  branch_admin_create_employee_leave_request(
+    p_session_token uuid,
+    p_employee_code text,
+    p_start_date date,
+    p_end_date date,
+    p_credit_days numeric,
+    p_reason text
+  )
+    Returns the request UUID.
+
+  branch_admin_file_employee_leave_request(
+    p_session_token uuid,
+    p_employee_code text,
+    p_start_date date,
+    p_end_date date,
+    p_leave_type text,
+    p_reason text,
+    p_attachments jsonb
+  )
+    Returns the request UUID. This uses a Branch Admin session.
+
+TAFI Admin equivalents require a TAFI Admin session and, for branch
+operations, a p_branch_id. Employee self-service leave list/create/balance/
+attachment RPCs are not present. Create employee-session versions before
+connecting the Flutter screens.
+
+
+5. CASH ADVANCES, LOANS, AND REPAYMENTS
+---------------------------------------
+These tables use branch_id plus employee_code and have RLS enabled, with
+direct access revoked from public, anon, and authenticated.
+
+public.branch_employee_cash_advance (legacy)
+  id, branch_id, employee_code, period_start, period_end, advance_amount,
+  weekly_deduction, created_by_branch_admin_id, created_at.
+  This legacy table is migrated into the loan/payment tables.
+
+public.branch_employee_cash_advance_loan
+  id, branch_id, employee_code, advance_date, advance_amount,
+  created_by_branch_admin_id, created_at.
+  References the employee by (branch_id, employee_code).
+
+public.branch_employee_cash_advance_payment
+  id, branch_id, advance_id, employee_code, period_start, period_end, amount,
+  created_by_branch_admin_id, created_at, updated_at.
+  References the loan and employee; unique per (advance_id, period_start).
+
+All amounts must be positive. Payment periods are at most seven days.
+
+Existing Branch Admin RPCs:
+
+  branch_admin_list_cash_advances(
+    p_session_token uuid,
+    p_offset integer default 0,
+    p_limit integer default 500,
+    p_period_start date default null,
+    p_period_end date default null
+  )
+    Returns id, employee_code, employee_name, period_start, period_end,
+    advance_amount, weekly_deduction, created_at.
+
+  branch_admin_list_cash_advance_loans(
+    p_session_token uuid,
+    p_offset integer default 0,
+    p_limit integer default 500
+  )
+    Returns id, employee_code, employee_name, advance_date, advance_amount,
+    amount_paid, balance, created_at.
+
+  branch_admin_list_cash_advance_payments(
+    p_session_token uuid,
+    p_period_start date default null,
+    p_period_end date default null,
+    p_offset integer default 0,
+    p_limit integer default 500
+  )
+    Returns id, advance_id, employee_code, period_start, period_end, amount.
+
+These RPCs return Branch Admin branch-wide data. Employee-specific equivalents
+must derive employee identity from the employee session.
+
+
+6. PAYROLL AND OTHER REPORT DATA TABLES
+---------------------------------------
+The following are the existing employee-related columns used by reports.
+They are branch scoped and protected by RLS/direct privilege revocation where
+defined in their migrations.
+
+public.branch_employee_contribution
+  branch_id, employee_code, sss, philhealth, pagibig, updated_at.
+  Primary key: (branch_id, employee_code). Values are non-negative. This is
+  the current contribution setting, not a period-by-period history table.
+
+public.branch_weekly_payroll_snapshot
+  branch_id, period_start, period_end, created_by_branch_admin_id,
+  created_at. Primary key: (branch_id, period_start).
+
+public.branch_weekly_payroll_snapshot_item
+  branch_id, period_start, employee_code, employee_name, employee_position,
+  present_days, late_days, absent_days, weekly_gross, sss, philhealth,
+  pagibig, cash_advance_deduction, hdmf_loan_deduction,
+  undertime_deduction, other_deduction, holiday_regular_pay, overtime_pay,
+  special_nonworking_holiday_pay, net_pay.
+  Primary key: (branch_id, period_start, employee_code). A snapshot item is
+  historical payroll data; it is not a live employee self-service API.
+
+public.payroll_run
+  id, branch_id, period_start, period_end, frequency, status,
+  generated_by_branch_admin_id, created_at, approved_at, paid_at.
+
+public.payroll_item
+  id, payroll_run_id, branch_id, employee_id, days_present, days_absent,
+  late_minutes, regular_gross, late_deduction, other_earnings,
+  other_deductions, generated net_pay, created_at.
+
+public.branch_employee_overtime_hours
+  id, branch_id, employee_code, overtime_date, hours,
+  created_by_branch_admin_id, created_at, updated_at.
+  Unique per (branch_id, employee_code, overtime_date).
+
+public.branch_employee_hdmf_loan
+  id, branch_id, employee_code, loan_amount, created_by_branch_admin_id,
+  created_at.
+
+public.branch_employee_hdmf_payment
+  id, branch_id, loan_id, employee_code, period_start, period_end, amount,
+  created_by_branch_admin_id, created_at.
+
+public.branch_employee_undertime_deduction
+  id, branch_id, employee_code, period_start, period_end, amount,
+  undertime_minutes, created_by_branch_admin_id, created_at, updated_at.
+
+public.branch_employee_payroll_addition
+  id, branch_id, employee_code, period_start, period_end, addition_type,
+  amount, created_by_branch_admin_id, created_at, updated_at.
+  addition_type values: holiday_regular_pay, overtime_pay,
+  special_nonworking_holiday.
+
+public.branch_employee_other_deduction
+  id, branch_id, employee_code, period_start, period_end, description,
+  amount, created_by_branch_admin_id, created_at.
+
+public.branch_employee_holiday_pay
+  id, branch_id, employee_code, period_start, period_end, holiday_date,
+  addition_type, percentage, daily_rate, amount,
+  created_by_branch_admin_id, created_at, updated_at.
+
+Additional holiday-pay configuration tables are:
+  branch_employee_holiday_pay_base:
+    branch_id, employee_code, period_start, period_end, addition_type, amount.
+  branch_employee_holiday_pay_rule:
+    branch_id, period_start, period_end, holiday_date, addition_type,
+    percentage, eligible_classifications, updated_by_branch_admin_id,
+    updated_at.
+
+Existing related report functions are for Guest, Branch Admin, or TAFI Admin
+sessions, not employee sessions. Examples:
+
+  guest_list_employee_attendance(
+    p_session_token uuid, p_branch_id uuid,
+    p_start_date date, p_end_date date
+  )
+    Returns employee_code, attendance_date, shift, status, late_minutes.
+
+  guest_list_overtime_hours(
+    p_session_token uuid, p_branch_id uuid,
+    p_period_start date, p_period_end date
+  )
+    Returns employee_code, overtime_date, hours.
+
+  guest_list_undertime_deductions(
+    p_session_token uuid, p_branch_id uuid,
+    p_period_start date, p_period_end date
+  )
+    Returns employee_code, undertime_minutes.
+
+  guest_list_employee_contributions(
+    p_session_token uuid, p_branch_id uuid
+  )
+    Returns employee_code, sss, philhealth, pagibig.
+
+These functions take a branch ID and are not restricted to the currently
+signed-in employee. Do not use them in the employee app.
+
+
+7. REPORT CATEGORIES REQUESTED FOR THE EMPLOYEE APP
+---------------------------------------------------
+By “all reports,” include only the signed-in employee's own:
+
+  1. Attendance history and summaries.
+  2. Payroll/pay statements, with earnings and itemized deductions.
+  3. Overtime and holiday pay.
+  4. Undertime and other deductions.
+  5. SSS, PhilHealth, and Pag-IBIG contribution records.
+  6. Cash advances, loan balances, and repayments.
+  7. Leave credits/balance, leave requests, decisions, and attachments.
+
+The existing database has tables and administrator/guest RPCs for much of
+this data, but does not yet expose these reports through employee-session
+RPCs. Some report data is a current setting (for example
+branch_employee_contribution), while payroll snapshots are historical.
+Design the app labels and date filters to reflect that difference.
+
+
+8. SECURITY REQUIREMENTS FOR THE OTHER PROJECT
+----------------------------------------------
+  - Do not select directly from these private tables using the Flutter
+    Supabase client.
+  - Do not call TAFI Admin, Branch Admin, or Guest RPCs with an employee
+    session token. Their tokens and access scopes are not interchangeable.
+  - Add SECURITY DEFINER RPCs with an empty/controlled search_path and
+    explicit function execute grants.
+  - Validate employee_app_session and expires_at inside every protected RPC.
+  - Require current employment_status = 'active'.
+  - Resolve employee_id from the session's employee_account_id and the
+    linked public.employee record; never trust a client-supplied employee ID.
+  - Restrict photo, attendance, payroll, leave, cash advance, and report
+    results to that employee.
+  - Keep employee_account.password_hash and other employees' personal or
+    payroll information out of all responses.
+  - Standalone accounts have employee_id IS NULL and must not receive
+    employee-data permissions.
+
+
+9. RELEVANT MIGRATION FILES
+---------------------------
+Core employee and attendance tables:
+  supabase/tafi_complete_schema.sql
+  supabase/branch_employee_contributions.sql
+  supabase/attendance_sick_emergency_leave.sql
+
+Leave:
+  supabase/branch_employee_leave_credits.sql
+  supabase/branch_employee_filed_leave_requests.sql
+
+Payroll reports and additions/deductions:
+  supabase/branch_employee_overtime_hours.sql
+  supabase/branch_employee_holiday_pay.sql
+  supabase/branch_employee_other_deductions.sql
+
+Current employee-account authentication:
+  supabase/super_admin_employee_accounts.sql
+  supabase/super_admin_standalone_employee_accounts.sql
+  supabase/employee_app_authentication.sql
+
+Follow prerequisite comments at the top of each migration when applying them.
+Applying a migration file to the repository does not apply it to a live
+Supabase project; run the SQL in that project's migration workflow first.

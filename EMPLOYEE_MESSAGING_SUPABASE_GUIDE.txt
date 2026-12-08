@@ -1,0 +1,387 @@
+TAFI EMPLOYEE APP - MESSAGING TABLES AND FLOW
+==============================================
+
+PURPOSE
+-------
+This guide describes private employee-to-employee direct messaging and group
+chats for the separate Flutter employee app. The SQL migration is:
+
+  supabase/employee_app_messaging.sql
+
+It uses the existing employee-app session validation function created by
+supabase/employee_app_data_access.sql. The migration is in this repository;
+it has NOT been applied to your live Supabase project. Apply and test it in a
+development project before releasing the Flutter chat screens.
+
+
+WHAT THIS FIRST VERSION SUPPORTS
+--------------------------------
+* Active, employee-linked employee accounts can message other active,
+  employee-linked accounts across all TAFI branches.
+* Employees can start one-to-one conversations and create group conversations.
+* A group can have 2 to 50 active members, including its creator.
+* Group admins can add or remove members. If an admin leaves, the longest-
+  standing active member is promoted automatically.
+* Chat screens can display the profile photo of another active employee in a
+  shared chat. This is an avatar/profile photo, not a message attachment.
+* Text messages are limited to 4,000 characters. Message file/photo
+  attachments, editing, deletion, and push notifications are not included.
+* New membership starts at the time the employee joins. A newly added or
+  rejoining member cannot read messages from before their current joined_at.
+* New messages are broadcast through private Supabase Realtime channels. The
+  app should subscribe while the Messages screen is active and use the event
+  to refresh conversation and open-message data through the secure RPCs.
+
+
+TABLES AND COLUMNS
+------------------
+All three tables have Row Level Security enabled and direct access revoked
+from public, anon, and authenticated. Flutter must use the RPCs below; do not
+select or modify these tables directly.
+
+1. public.employee_app_chat_conversation
+   One row for a direct chat or group.
+
+   id                       UUID primary key for the conversation.
+   conversation_type        "direct" or "group".
+   title                    Group title; NULL for direct conversations.
+   created_by_employee_id   Employee who created the conversation.
+   direct_employee_low_id  Lower UUID of the two direct-chat members;
+                            NULL for groups.
+   direct_employee_high_id Higher UUID of the two direct-chat members;
+                            NULL for groups.
+   created_at               Creation timestamp.
+   updated_at               Last conversation/member change timestamp.
+   last_message_at          Timestamp of the latest sent message; NULL before
+                            the first message.
+
+   A unique partial index on the ordered direct employee pair ensures that
+   starting the same direct chat again opens its existing conversation rather
+   than creating a duplicate.
+
+2. public.employee_app_chat_participant
+   One row per employee per conversation. A row is retained after an employee
+   leaves, so past message ownership remains valid.
+
+   conversation_id          Conversation this employee belongs to.
+   employee_id              Linked employee record; together with
+                            conversation_id forms the primary key.
+   member_role              "admin" or "member". The group creator starts as
+                            admin; direct-chat members are members.
+   joined_at                When the employee most recently joined. Messages
+                            before this time are not returned to them.
+   last_read_at             Timestamp used to compute unread_count.
+   left_at                  NULL while active; set when they leave or an admin
+                            removes them.
+   added_by_employee_id     Employee who added them; NULL is allowed for
+                            system-created rows.
+
+3. public.employee_app_chat_message
+   One immutable text message. No attachment bytes are stored.
+
+   id                       UUID message ID and pagination cursor.
+   conversation_id          Conversation containing this message.
+   sender_employee_id       Employee who sent it. A foreign key requires the
+                            sender to have a participant row for the chat.
+   body                     Trimmed text, 1 to 4,000 characters.
+   sent_at                  Message timestamp.
+
+
+SECURITY AND SESSION RULES
+--------------------------
+1. The employee app login is a custom UUID session, not a Supabase Auth JWT.
+   Every RPC receives p_session_token and calls
+   employee_app_current_employee_id(p_session_token). The caller cannot
+   choose their own sender/employee ID.
+2. The database only returns conversations where the validated employee has
+   an active participant row. Sending also requires active membership.
+3. Contact search, direct-chat recipients, and group invitees are restricted
+   to active employees linked to employee_app accounts. The contact directory
+   includes employees across branches, as selected for this project.
+4. Do not put a service-role key in Flutter. Use the normal Supabase URL and
+   publishable/anon key, and keep the employee session token in secure device
+   storage. Do not log the token.
+5. Chat tables remain inaccessible directly to anon/authenticated clients.
+   The Realtime migration uses private Broadcast topics named
+   employee-chat:<session_token>; its authorization helper verifies that the
+   token is an active, unexpired employee-app session. The database broadcasts
+   only to active participants' topics. Never log the session token or allow
+   the Flutter app to select from chat tables directly.
+
+
+MIGRATION ORDER
+---------------
+First apply the employee app authentication and data-access migrations and
+their documented prerequisites:
+
+  1. Core employee, account, and branch schema plus employee feature
+     migrations, as listed in EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt.
+  2. supabase/employee_app_authentication.sql
+  3. supabase/employee_app_data_access.sql
+  4. supabase/employee_app_messaging.sql
+  5. supabase/employee_app_chat_employee_photo.sql
+  6. supabase/employee_app_chat_realtime.sql
+
+The messaging migration checks that the session-validation helper and core
+employee tables exist. Run it in a development Supabase project first. This
+repository cannot apply it to your live project. The photo migration is a
+separate additive update and requires both the data-access helper and chat
+participant table. The Realtime migration is also additive and requires the
+messaging migration plus Supabase Realtime's database functions.
+
+
+MESSAGING RPCS FOR FLUTTER
+--------------------------
+Pass the same p_session_token UUID returned by employee_app_login to every
+function. Use the exact parameter names shown in the examples.
+
+1. Find people to message:
+
+   employee_app_chat_list_contacts(
+     p_session_token uuid,
+     p_search text = null,
+     p_offset integer = 0,
+     p_limit integer = 50
+   )
+
+   Returns employee_id, employee_code, employee_name, branch_name for active
+   employee-app users across TAFI. p_limit must be 1..100.
+
+2. Start or open a direct conversation:
+
+   employee_app_chat_start_direct(
+     p_session_token uuid,
+     p_other_employee_id uuid
+   )
+
+   Returns the conversation UUID. Starting the same pair again returns the
+   existing direct conversation. p_other_employee_id is only the recipient
+   selection; the sender is derived from the session.
+
+3. Create a group:
+
+   employee_app_chat_create_group(
+     p_session_token uuid,
+     p_title text,
+     p_member_employee_ids uuid[]
+   )
+
+   Returns the new conversation UUID. Supply at least one other employee ID;
+   the creator is automatically added as admin. Maximum 50 total members.
+
+4. Add group members (active admin only):
+
+   employee_app_chat_add_members(
+     p_session_token uuid,
+     p_conversation_id uuid,
+     p_member_employee_ids uuid[]
+   )
+
+   Returns the number of employees added or rejoined. Already-active
+   participants are not counted twice. The group may contain no more than 50
+   active members.
+
+5. Remove a group member (active admin only):
+
+   employee_app_chat_remove_member(
+     p_session_token uuid,
+     p_conversation_id uuid,
+     p_member_employee_id uuid
+   )
+
+   Returns true when removed. The only active admin cannot be removed; use
+   leave_group to transfer admin status automatically.
+
+6. Leave a group:
+
+   employee_app_chat_leave_group(
+     p_session_token uuid,
+     p_conversation_id uuid
+   )
+
+   Returns true. If the leaving employee is an admin and other members remain,
+   the earliest-joined active member becomes admin. Direct chats are not
+   affected by this RPC.
+
+7. List conversations and unread counts:
+
+   employee_app_chat_list_conversations(
+     p_session_token uuid,
+     p_offset integer = 0,
+     p_limit integer = 50
+   )
+
+   Returns conversation_id, conversation_type, title, other_employee_id,
+   other_employee_name, other_branch_name, last_message_id,
+   last_message_body, last_message_sender_id, last_message_at, unread_count.
+   For groups, title is the group name and the "other employee" fields are
+   NULL. p_limit must be 1..100.
+
+8. Load the newest messages, then older pages:
+
+   employee_app_chat_list_messages(
+     p_session_token uuid,
+     p_conversation_id uuid,
+     p_before_message_id uuid = null,
+     p_limit integer = 50
+   )
+
+   Returns message_id, sender_employee_id, sender_employee_name,
+   message_body, sent_at. Results are newest-first; reverse them in Flutter
+   for normal chat display. For the next older page, pass the oldest
+   message_id from the page as p_before_message_id. p_limit must be 1..100.
+   Opening this endpoint marks the conversation read through the current
+   time. The cursor must be a message in that conversation and visible to the
+   current member.
+
+9. Send a text message:
+
+   employee_app_chat_send_message(
+     p_session_token uuid,
+     p_conversation_id uuid,
+     p_body text
+   )
+
+   Returns message_id, conversation_id, sender_employee_id, message_body,
+   sent_at. Empty messages and messages longer than 4,000 characters are
+   rejected. Only current active members can send.
+
+10. Load a chat participant's profile photo:
+
+   employee_app_chat_get_employee_photo(
+     p_session_token uuid,
+     p_employee_id uuid
+   )
+
+   Returns content_type and photo_base64 for an active employee only when
+   both employees are active members of at least one shared conversation.
+   Invalid/expired sessions raise an authorization error. A nonmember,
+   inactive employee, or employee without a saved photo returns no rows.
+
+REALTIME EVENT CONTRACT FOR FLUTTER
+-----------------------------------
+After applying employee_app_chat_realtime.sql:
+
+* Subscribe to the private channel topic employee-chat:<session_token> using
+  RealtimeChannelConfig(private: true). Keep the channel open while the
+  Messages screen is visible and remove it when leaving Messages or logging
+  out.
+* Listen for the Broadcast event new_message. Its payload contains
+  conversation_id, message_id, sender_employee_id, message_body, and sent_at.
+* On receipt, refresh the conversation list with
+  employee_app_chat_list_conversations. If that conversation is currently
+  open, refresh its messages with employee_app_chat_list_messages. The RPC
+  responses remain authoritative; merge/deduplicate messages by message_id.
+* The database sends the event to every active session of each active
+  participant, including the sender. Refreshes should therefore be
+  idempotent.
+* Do not subscribe with Postgres Changes and do not grant SELECT on the chat
+  tables. This app authenticates with its own session token, not a Supabase
+  Auth user, so the session-scoped private Broadcast channel is the supported
+  realtime path.
+* Remove the five-second polling after the subscription is working. Keep
+  explicit loading/error handling for failed RPCs and subscription failures;
+  Realtime events are a refresh signal, not a replacement for the RPC data.
+
+Flutter subscription shape:
+
+  final channel = supabase.channel(
+    'employee-chat:$sessionToken',
+    opts: const RealtimeChannelConfig(private: true),
+  );
+  channel
+      .onBroadcast(
+        event: 'new_message',
+        callback: (payload) {
+          // Refresh conversations and the open conversation via the RPCs.
+        },
+      )
+      .subscribe();
+
+Illustrative calls:
+
+  final contacts = await supabase.rpc(
+    'employee_app_chat_list_contacts',
+    params: {
+      'p_session_token': token,
+      'p_search': searchText,
+      'p_offset': 0,
+      'p_limit': 50,
+    },
+  );
+
+  final conversationId = await supabase.rpc(
+    'employee_app_chat_start_direct',
+    params: {
+      'p_session_token': token,
+      'p_other_employee_id': contact['employee_id'],
+    },
+  );
+
+  final messages = await supabase.rpc(
+    'employee_app_chat_list_messages',
+    params: {
+      'p_session_token': token,
+      'p_conversation_id': conversationId,
+      'p_before_message_id': null,
+      'p_limit': 50,
+    },
+  );
+
+  final photoRows = await supabase.rpc(
+    'employee_app_chat_get_employee_photo',
+    params: {
+      'p_session_token': token,
+      'p_employee_id': otherEmployeeId,
+    },
+  );
+  final photoBytes = photoRows.isEmpty
+      ? null
+      : base64Decode(photoRows.first['photo_base64'] as String);
+
+  await supabase.rpc(
+    'employee_app_chat_send_message',
+    params: {
+      'p_session_token': token,
+      'p_conversation_id': conversationId,
+      'p_body': textController.text,
+    },
+  );
+
+Import `dart:convert` for `base64Decode`. For a direct conversation, use
+other_employee_id from employee_app_chat_list_conversations as the photo RPC's
+p_employee_id. For a group message bubble, use sender_employee_id from the
+message row. If no photo row is returned, show the normal initials/default
+avatar. Cache decoded bytes by employee ID while the chat screen is active,
+and clear that cache when the employee logs out.
+
+After sending, refresh the message page and conversation list as needed. Do
+not add polling; use the private Realtime subscription above to trigger
+refreshes, and handle RPC and subscription errors explicitly. Validate
+dynamic Supabase RPC results into typed Flutter models.
+
+
+DEPLOYMENT CHECKLIST
+--------------------
+1. Apply the migration after employee_app_data_access.sql in development.
+2. Confirm all three chat tables have RLS enabled and no anon/authenticated
+   table grants.
+3. Test that an invalid/expired session cannot list contacts, create a chat,
+   list messages, or send messages.
+4. Test that a nonmember cannot read or send in a conversation by guessing its
+   UUID.
+5. Test direct chat deduplication, group member limits, admin-only membership
+   changes, leaving/admin transfer, and unread counts.
+6. Confirm a newly added member cannot load messages sent before their
+   joined_at.
+7. Confirm a chat participant can load another active participant's photo,
+   but an unrelated employee cannot load it by guessing the employee UUID.
+8. Apply to production only through your reviewed Supabase migration process.
+9. With two active employee sessions in a development project, verify that a
+   new message produces a new_message event for both participants, that a
+   nonparticipant cannot join either session topic, and that an expired or
+   revoked session cannot subscribe.
+10. The database sends private Broadcast events and Flutter must subscribe with
+    private: true. Supabase Dashboard > Realtime Settings can disable public
+    channels project-wide; only do so after checking that no other app on this
+    Supabase project depends on public Realtime channels.

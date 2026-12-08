@@ -1,0 +1,222 @@
+EMPLOYEE APP - LEAVE CREDITS AND CASH ADVANCE BALANCES
+=====================================================
+
+PURPOSE
+-------
+This guide explains how the Flutter employee app can retrieve the signed-in
+employee's available leave credits and cash advance balance from Supabase.
+
+Both features already have employee-session-scoped RPCs in:
+
+  supabase/employee_app_data_access.sql
+
+No direct table access or new database calculation is required. The migration
+must already be applied to the Supabase project.
+
+
+AUTHENTICATION AND ACCESS
+-------------------------
+Use the employee session token returned by employee_app_login:
+
+  final sessionToken = employeeProfile.sessionToken;
+
+The RPCs validate this token and determine which employee is signed in. Do not
+send an employee ID to select another employee's data. Only a valid, active
+employee-app session can access the results.
+
+Do not query the underlying leave, attendance, or cash advance tables
+directly. Direct table grants are revoked; use the RPCs.
+
+
+AVAILABLE LEAVE CREDITS
+-----------------------
+RPC:
+
+  employee_app_get_leave_credit_summary(
+    p_session_token uuid
+  )
+
+Example:
+
+  final response = await supabase.rpc(
+    'employee_app_get_leave_credit_summary',
+    params: {
+      'p_session_token': sessionToken,
+    },
+  );
+
+  if (response.isEmpty) {
+    // Handle the unexpected missing summary.
+    return;
+  }
+
+  final summary = Map<String, dynamic>.from(response.first as Map);
+  final availableBalance =
+      (summary['available_balance'] as num?)?.toDouble() ?? 0;
+
+Returned fields:
+
+  employee_code
+  employment_classification
+  earned_credits
+  manual_credits
+  used_credits
+  pending_credits
+  balance
+  available_balance
+
+For the app's "Available leave credits" value, display available_balance.
+
+Current Supabase calculation:
+
+  balance =
+    max(earned_credits + manual_credits - used_credits, 0)
+
+  available_balance =
+    max(
+      earned_credits + manual_credits - used_credits - pending_credits,
+      0
+    )
+
+Pending leave requests are therefore reserved from available_balance but do
+not yet reduce balance. Use available_balance for the amount employees can
+currently request. If showing a breakdown, label balance and available_balance
+clearly so pending requests are not overlooked.
+
+Current earning rule in the database:
+
+  * Only employees whose employment_classification is Regular accrue credits.
+    Other classifications receive 0 credits in this summary.
+  * An attendance month qualifies with at least 26 distinct attendance dates
+    marked present or present_late; February uses a threshold of 24 dates.
+  * Each qualifying month earns 1.25 leave credits.
+  * TAFI Admin manual adjustments are added.
+  * Approved leave requests count as used_credits.
+  * Pending leave requests count as pending_credits.
+
+This describes the rule currently implemented in Supabase; it is not a
+separate Flutter-side calculation. The RPC response is authoritative.
+
+
+CASH ADVANCE BALANCES
+---------------------
+RPC:
+
+  employee_app_list_cash_advance_loans(
+    p_session_token uuid,
+    p_offset integer = 0,
+    p_limit integer = 100
+  )
+
+Example for one page:
+
+  final response = await supabase.rpc(
+    'employee_app_list_cash_advance_loans',
+    params: {
+      'p_session_token': sessionToken,
+      'p_offset': 0,
+      'p_limit': 100,
+    },
+  );
+
+  final loans = List<Map<String, dynamic>>.from(response);
+
+Each loan returns:
+
+  loan_id
+  advance_date
+  advance_amount
+  amount_paid
+  balance
+  created_at
+
+The database calculates each loan's balance as:
+
+  max(advance_amount - amount_paid, 0)
+
+For a per-loan balance, display that loan's returned balance. For one total
+cash advance balance card, sum the balance field for every page. The RPC
+supports a maximum p_limit of 200 and uses offset pagination; do not assume
+the first page contains every loan.
+
+Example of loading all pages and summing their balances:
+
+  const pageSize = 100;
+  var offset = 0;
+  var totalBalance = 0.0;
+
+  while (true) {
+    final response = await supabase.rpc(
+      'employee_app_list_cash_advance_loans',
+      params: {
+        'p_session_token': sessionToken,
+        'p_offset': offset,
+        'p_limit': pageSize,
+      },
+    );
+
+    final loans = List<Map<String, dynamic>>.from(response);
+    for (final loan in loans) {
+      totalBalance +=
+          (loan['balance'] as num?)?.toDouble() ?? 0;
+    }
+
+    if (loans.length < pageSize) break;
+    offset += loans.length;
+  }
+
+Display totalBalance as the employee's total outstanding cash advance
+balance. A total of zero means there are no outstanding balances (or there
+are no loans).
+
+
+ERROR HANDLING
+--------------
+Wrap RPC calls in the app's normal Supabase error handling. Do not turn a
+failed request into a successful-looking zero balance: show an error or retry
+state so employees can tell the balance did not load. Zero should only be
+shown after a successful response with no balance, or a successful empty
+loan list.
+
+If the session is invalid, expired, or the employee is no longer active, the
+employee session validation RPC will fail. Handle that through the app's
+existing sign-in/session-expiry flow.
+
+
+REFRESHING VALUES
+-----------------
+Load the leave summary and cash advance pages when the relevant screen opens.
+Refresh them after an employee-triggered refresh, when returning to the
+foreground if appropriate, or after a relevant in-app action. Do not maintain
+a separate client-side ledger: the RPC results are the source of truth.
+
+
+DATABASE MIGRATION
+------------------
+The functions are defined and granted in:
+
+  supabase/employee_app_data_access.sql
+
+Apply the required employee schema and prerequisite migrations before this
+file, following the order in EMPLOYEE_APP_SUPABASE_FLOW_GUIDE.txt. If the
+functions do not exist in Supabase, verify that the migration was applied to
+the same project used by Flutter.
+
+
+READY-TO-SEND IMPLEMENTATION NOTE
+---------------------------------
+Use employee_app_get_leave_credit_summary(p_session_token) and display its
+available_balance field for available leave credits. This RPC returns
+earned_credits, manual_credits, used_credits, pending_credits, balance, and
+available_balance. The current Supabase rule grants Regular employees 1.25
+credits per qualifying month (26 distinct present/present_late dates, or 24
+in February), adds manual adjustments, subtracts approved leave, and reserves
+pending leave when calculating available_balance.
+
+For cash advances, call employee_app_list_cash_advance_loans with the same
+employee session token and paginate with p_offset and p_limit. Each row has a
+database-calculated balance equal to max(advance_amount - amount_paid, 0).
+Display the per-loan balance or sum balance across every page for the total
+outstanding amount. Use the existing employee session; do not select directly
+from Supabase tables. These RPCs are already implemented in
+employee_app_data_access.sql, which must be applied to the Supabase project.
