@@ -1,0 +1,209 @@
+EMPLOYEE APP
+SOCIAL FEED / POSTS
+SUPABASE INTEGRATION GUIDE
+=========================
+
+PURPOSE
+-------
+This feature provides an employee-wide feed where active employee accounts
+can create text/photo posts, comment, and react. TAFI Admin can review posts
+and remove a post with its photo, comments, and reactions.
+
+The feature is connected in TAFI Admin under TAFI Connect > Employee Posts.
+The Flutter app should use the employee_app session token returned by
+employee_app_login. Never use a TAFI Admin session token for employee feed
+RPCs, and never ship a Supabase service-role key in the Flutter app.
+
+
+1. APPLY THE MIGRATION
+----------------------
+Apply the existing employee app authentication/data-access and TAFI Admin
+management migrations to the target Supabase project first. Then apply:
+
+  supabase/employee_app_social_feed.sql
+
+The new SQL file creates the social-feed tables and RPCs. The repository
+migration is not automatically applied to the live Supabase project; run it
+through the Supabase SQL Editor or the project's migration deployment
+workflow.
+
+
+2. EMPLOYEE FEED TABLES
+-----------------------
+RLS is enabled and direct table access is revoked from public, anon, and
+authenticated. Flutter must use the RPCs in section 3 rather than selecting,
+inserting, updating, or deleting these tables directly.
+
+public.employee_feed_post
+  id                         Post UUID.
+  author_employee_account_id Employee account that created the post.
+  post_text                  Text content, up to 5,000 characters. It may be
+                             empty for a photo-only post.
+  created_at                 Post creation time.
+
+public.employee_feed_post_media
+  post_id       Post UUID and primary key; one photo maximum per post.
+  content_type  image/jpeg, image/png, or image/webp.
+  image_data    Original binary image bytes; maximum 2 MB.
+  created_at    Photo upload time.
+
+public.employee_feed_comment
+  id                         Comment UUID.
+  post_id                    Post receiving the comment.
+  author_employee_account_id Employee account that wrote the comment.
+  comment_text               Trimmed text, 1 to 2,000 characters.
+  created_at                 Comment creation time.
+
+public.employee_feed_reaction
+  post_id             Post receiving the reaction.
+  employee_account_id Employee account that reacted.
+  reaction_type       One of: like, love, care, haha, wow, sad, angry.
+  created_at          First reaction time.
+  updated_at          Time the employee last changed their reaction.
+  (post_id, employee_account_id) is the primary key, so each employee has at
+  most one current reaction per post. Changing the reaction replaces the
+  previous one; sending null removes it.
+
+Deleting an employee account cascades its posts, media, comments, and
+reactions. Deleting a post cascades its media, comments, and reactions.
+
+
+3. EMPLOYEE APP RPCS
+--------------------
+Every employee RPC validates the employee_app session and derives the account
+identity from that session. The app must not submit an author account ID,
+employee ID, or branch ID.
+
+Create a text/photo post:
+
+  employee_app_create_feed_post(
+    p_session_token uuid,
+    p_post_text text default null,
+    p_image_content_type text default null,
+    p_image_base64 text default null
+  )
+
+Returns the new post UUID. Text is optional when a photo is included. Photo
+data must be raw base64 only (omit the data:image/...;base64, prefix). Supported
+image types are JPEG, PNG, and WebP; maximum decoded size is 2 MB.
+
+Load the feed:
+
+  employee_app_list_feed_posts(
+    p_session_token uuid,
+    p_offset integer default 0,
+    p_limit integer default 20
+  )
+
+Returns newest posts first with:
+  post_id, author_employee_id, author_name, employee_code, branch_name,
+  post_text, has_image, image_content_type, created_at, reaction_counts,
+  comment_count, my_reaction.
+
+reaction_counts is a JSON object keyed by reaction_type, for example:
+  {"like": 3, "haha": 1}
+
+Use offset pagination; p_limit must be from 1 to 50. To show photos, call
+employee_app_get_feed_post_image when the photo is needed rather than loading
+all image bytes with the feed:
+
+  employee_app_get_feed_post_image(
+    p_session_token uuid,
+    p_post_id uuid
+  )
+
+Returns content_type and image_base64. Build a Flutter image from the decoded
+base64 bytes, using the returned content type.
+
+Load comments:
+
+  employee_app_list_feed_comments(
+    p_session_token uuid,
+    p_post_id uuid,
+    p_offset integer default 0,
+    p_limit integer default 50
+  )
+
+Returns comment_id, post_id, author_employee_id, author_name, employee_code,
+branch_name, comment_text, and created_at. p_limit must be from 1 to 100.
+
+Add a comment:
+
+  employee_app_add_feed_comment(
+    p_session_token uuid,
+    p_post_id uuid,
+    p_comment_text text
+  )
+
+Returns the new comment UUID.
+
+Set or remove a reaction:
+
+  employee_app_set_feed_reaction(
+    p_session_token uuid,
+    p_post_id uuid,
+    p_reaction_type text
+  )
+
+Returns the selected reaction string. Allowed values and suggested emoji:
+  like  = 👍
+  love  = ❤️
+  care  = 🤗
+  haha  = 😂
+  wow   = 😮
+  sad   = 😢
+  angry = 😡
+
+Pass null for p_reaction_type to remove the current employee's reaction.
+
+
+4. TAFI ADMIN MODERATION RPCS
+-----------------------------
+These RPCs require a valid TAFI Admin session token:
+
+  tafi_admin_list_employee_feed_posts(
+    p_session_token uuid,
+    p_offset integer default 0,
+    p_limit integer default 50
+  )
+    Returns the post author, text, branch, creation time, image indicator,
+    reaction_counts, and comment_count. Page size must be from 1 to 100.
+
+  tafi_admin_get_employee_feed_post_image(
+    p_session_token uuid,
+    p_post_id uuid
+  )
+    Returns content_type and image_base64 for moderation preview.
+
+  tafi_admin_delete_employee_feed_post(
+    p_session_token uuid,
+    p_post_id uuid
+  )
+    Returns true when the post was deleted. The post's photo, comments, and
+    reactions are deleted automatically.
+
+TAFI Admin deletion is also available in the TAFI Connect > Employee Posts
+screen. A deleted post cannot be restored.
+
+
+5. FLUTTER FLOW AND VALIDATION
+------------------------------
+1. Log in using employee_app_login and keep the returned session_token in
+   secure app storage.
+2. Call employee_app_list_feed_posts for the first page.
+3. Load a post image with employee_app_get_feed_post_image when displaying
+   that post's photo.
+4. Call employee_app_list_feed_comments when the employee opens a post's
+   comments, then employee_app_add_feed_comment to add one.
+5. Call employee_app_set_feed_reaction with the selected reaction. Update the
+   UI from the returned value or reload the post counts.
+6. To publish, encode the selected JPEG/PNG/WebP bytes as base64 and call
+   employee_app_create_feed_post. Enforce the 2 MB photo limit and the 5,000
+   character text limit in Flutter for early feedback; Supabase enforces them
+   again.
+7. Handle RPC errors, including an expired employee session. Never assume a
+   previous login or feed request still authorizes a later write.
+
+Feed posts are visible to signed-in active employee accounts across branches.
+The SQL tables are private; all reads and writes go through the session-
+validating RPCs.

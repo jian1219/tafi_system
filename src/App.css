@@ -2160,7 +2160,6 @@ button {
 }
 
 .tafi-connect-director-image {
-  position: relative;
   display: grid;
   width: 48px;
   height: 48px;
@@ -2900,6 +2899,59 @@ button {
 
 .tafi-connect-account-table td {
   color: #1e293b;
+}
+
+.tafi-connect-post-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.tafi-connect-post-text {
+  margin: 0 0 14px;
+  color: #1e293b;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tafi-connect-post-image-actions {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.tafi-connect-post-image-preview {
+  display: block;
+  max-width: min(100%, 640px);
+  max-height: 560px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.tafi-connect-post-engagement {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.tafi-connect-post-engagement span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tafi-connect-post-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
 }
 
 .tafi-connect-account-open-link {
@@ -14753,8 +14805,11 @@ fieldset.employee-emergency-contact-box {
 }
 
 .ap-ledger-edit-button {
-  min-height: 32px;
-  padding: 6px 10px;
+  display: inline-grid;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+  place-items: center;
   color: #1d4ed8;
   background: #eff6ff;
 }
@@ -14766,8 +14821,10 @@ fieldset.employee-emergency-contact-box {
 }
 
 .ap-ledger-delete-button {
-  min-height: 32px;
-  padding: 6px 10px;
+  display: inline-grid;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: #fef2f2;
@@ -14776,6 +14833,7 @@ fieldset.employee-emergency-contact-box {
   font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
+  place-items: center;
 }
 
 .ap-ledger-delete-button:disabled {
@@ -14804,10 +14862,61 @@ fieldset.employee-emergency-contact-box {
   background: #fff;
 }
 
+.ap-ledger-form-container {
+  display: contents;
+}
+
+.ap-ledger-modal-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 62%);
+}
+
+.ap-ledger-modal-backdrop > .ap-ledger-form {
+  width: min(100%, 1100px);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 0;
+}
+
+.ap-ledger-modal-backdrop .ap-ledger-form > .ap-ledger-alert {
+  grid-column: 1 / -1;
+}
+
 .ap-ledger-form {
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ap-ledger-supplier-form {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #dbe3ec;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.ap-ledger-supplier-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ap-ledger-supplier-form .ap-ledger-form-actions {
+  grid-column: auto;
+}
+
+.ap-ledger-modal-backdrop > .ap-ledger-form.ap-ledger-supplier-form {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ap-ledger-form-heading {
@@ -14910,6 +15019,20 @@ fieldset.employee-emergency-contact-box {
   gap: 13px;
 }
 
+.ap-ledger-month-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ap-ledger-month-controls p {
+  margin: 0 0 9px;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
 .ap-ledger-table-scroll {
   max-height: min(58vh, 640px);
   overflow: auto;
@@ -14922,6 +15045,35 @@ fieldset.employee-emergency-contact-box {
   min-width: 1900px;
   border-collapse: collapse;
   text-align: left;
+}
+
+.ap-ledger-supplier-scroll {
+  max-height: min(58vh, 640px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ap-ledger-supplier-table {
+  width: 100%;
+  min-width: 2000px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.ap-ledger-supplier-table th,
+.ap-ledger-supplier-table td {
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.ap-ledger-supplier-table th {
+  white-space: nowrap;
+}
+
+.ap-ledger-supplier-table .ap-ledger-row-actions {
+  flex-wrap: nowrap;
 }
 
 .ap-ledger-table .ap-ledger-table-message {
@@ -14973,6 +15125,14 @@ fieldset.employee-emergency-contact-box {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .ap-ledger-supplier-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ap-ledger-modal-backdrop {
+    padding: 12px;
+  }
+
   .ap-ledger-heading {
     align-items: flex-start;
     flex-direction: column;
@@ -14982,6 +15142,14 @@ fieldset.employee-emergency-contact-box {
 @media (max-width: 480px) {
   .ap-ledger-form {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ap-ledger-supplier-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ap-ledger-modal-backdrop {
+    padding: 8px;
   }
 
   .ap-ledger-field.wide {

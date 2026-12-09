@@ -500,6 +500,40 @@ export async function listTafiAdminBranchInventoryMonthlyUsage(sessionToken, bra
   }
 }
 
+export async function listTafiAdminBranchDailyInventoryAccess(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_branch_daily_inventory_access', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employee daily inventory access.')
+    }
+  }
+}
+
+export async function setTafiAdminBranchDailyInventoryAccess(
+  sessionToken,
+  employeeAccountId,
+  canUseDailyInventoryLog
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_set_branch_daily_inventory_access', {
+      p_session_token: sessionToken,
+      p_employee_account_id: employeeAccountId,
+      p_can_use_daily_inventory_log: canUseDailyInventoryLog
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update employee daily inventory access.')
+    }
+  }
+}
+
 export async function listTafiAdminInventoryInformation(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -2042,6 +2076,52 @@ export async function deleteTafiAdminAnnouncement(sessionToken, announcementId) 
   }
 }
 
+export async function listTafiAdminEmployeeFeedPosts(sessionToken, offset = 0, limit = 50) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_employee_feed_posts', {
+      p_session_token: sessionToken,
+      p_offset: offset,
+      p_limit: limit
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employee posts.')
+    }
+  }
+}
+
+export async function getTafiAdminEmployeeFeedPostImage(sessionToken, postId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_get_employee_feed_post_image', {
+      p_session_token: sessionToken,
+      p_post_id: postId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load the post image.')
+    }
+  }
+}
+
+export async function deleteTafiAdminEmployeeFeedPost(sessionToken, postId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_delete_employee_feed_post', {
+      p_session_token: sessionToken,
+      p_post_id: postId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the employee post.')
+    }
+  }
+}
+
 export async function listTafiAdminBoardDirectors(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -3502,6 +3582,170 @@ export async function deleteTafiAdminAPSubsidiaryLedgerEntry(sessionToken, ledge
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to delete the AP Subsidiary Ledger entry.')
+    }
+  }
+}
+
+export async function listAccountantAPSuppliers(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_list_ap_supplier_masterlist', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load AP suppliers.')
+    }
+  }
+}
+
+export async function createAccountantAPSupplier(sessionToken, supplier) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_create_ap_supplier', {
+      p_session_token: sessionToken,
+      p_supplier_name: supplier.supplier_name,
+      p_contact_person: supplier.contact_person || null,
+      p_contact_no: supplier.contact_no || null,
+      p_address: supplier.address || null,
+      p_product_category: supplier.product_category || null,
+      p_payment_terms: supplier.payment_terms || null,
+      p_tin: supplier.tin || null,
+      p_bank_details: supplier.bank_details || null,
+      p_credit_limit: supplier.credit_limit === '' ? null : supplier.credit_limit,
+      p_delivery_lead_time: supplier.delivery_lead_time || null,
+      p_terms: supplier.terms || null,
+      p_notes: supplier.notes || null
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to create the AP supplier.')
+    }
+  }
+}
+
+export async function updateAccountantAPSupplier(sessionToken, supplierId, supplier) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_update_ap_supplier', {
+      p_session_token: sessionToken,
+      p_supplier_id: supplierId,
+      p_supplier_name: supplier.supplier_name,
+      p_contact_person: supplier.contact_person || null,
+      p_contact_no: supplier.contact_no || null,
+      p_address: supplier.address || null,
+      p_product_category: supplier.product_category || null,
+      p_payment_terms: supplier.payment_terms || null,
+      p_tin: supplier.tin || null,
+      p_bank_details: supplier.bank_details || null,
+      p_credit_limit: supplier.credit_limit === '' ? null : supplier.credit_limit,
+      p_delivery_lead_time: supplier.delivery_lead_time || null,
+      p_terms: supplier.terms || null,
+      p_notes: supplier.notes || null
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the AP supplier.')
+    }
+  }
+}
+
+export async function deleteAccountantAPSupplier(sessionToken, supplierId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('accountant_delete_ap_supplier', {
+      p_session_token: sessionToken,
+      p_supplier_id: supplierId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the AP supplier.')
+    }
+  }
+}
+
+export async function listTafiAdminAPSuppliers(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_ap_supplier_masterlist', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load AP suppliers.')
+    }
+  }
+}
+
+export async function createTafiAdminAPSupplier(sessionToken, supplier) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_create_ap_supplier', {
+      p_session_token: sessionToken,
+      p_supplier_name: supplier.supplier_name,
+      p_contact_person: supplier.contact_person || null,
+      p_contact_no: supplier.contact_no || null,
+      p_address: supplier.address || null,
+      p_product_category: supplier.product_category || null,
+      p_payment_terms: supplier.payment_terms || null,
+      p_tin: supplier.tin || null,
+      p_bank_details: supplier.bank_details || null,
+      p_credit_limit: supplier.credit_limit === '' ? null : supplier.credit_limit,
+      p_delivery_lead_time: supplier.delivery_lead_time || null,
+      p_terms: supplier.terms || null,
+      p_notes: supplier.notes || null
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to create the AP supplier.')
+    }
+  }
+}
+
+export async function updateTafiAdminAPSupplier(sessionToken, supplierId, supplier) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_update_ap_supplier', {
+      p_session_token: sessionToken,
+      p_supplier_id: supplierId,
+      p_supplier_name: supplier.supplier_name,
+      p_contact_person: supplier.contact_person || null,
+      p_contact_no: supplier.contact_no || null,
+      p_address: supplier.address || null,
+      p_product_category: supplier.product_category || null,
+      p_payment_terms: supplier.payment_terms || null,
+      p_tin: supplier.tin || null,
+      p_bank_details: supplier.bank_details || null,
+      p_credit_limit: supplier.credit_limit === '' ? null : supplier.credit_limit,
+      p_delivery_lead_time: supplier.delivery_lead_time || null,
+      p_terms: supplier.terms || null,
+      p_notes: supplier.notes || null
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the AP supplier.')
+    }
+  }
+}
+
+export async function deleteTafiAdminAPSupplier(sessionToken, supplierId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_delete_ap_supplier', {
+      p_session_token: sessionToken,
+      p_supplier_id: supplierId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the AP supplier.')
     }
   }
 }

@@ -132,6 +132,7 @@ export default function AccountantBranchCDJ({
   const [journalActionError, setJournalActionError] = useState('')
   const [journalActionMessage, setJournalActionMessage] = useState('')
   const [selectedMonth, setSelectedMonth] = useState(() => getManilaDateKey().slice(0, 7))
+  const [selectedSummaryMonth, setSelectedSummaryMonth] = useState(() => getManilaDateKey().slice(0, 7))
   const [selectedAccountTitle, setSelectedAccountTitle] = useState('')
   const [selectedSummaryDate, setSelectedSummaryDate] = useState('')
   const [activeSection, setActiveSection] = useState('journal')
@@ -246,6 +247,10 @@ export default function AccountantBranchCDJ({
       ? monthEntries.filter((entry) => entry.account_titles === selectedAccountTitle)
       : monthEntries,
     [monthEntries, selectedAccountTitle]
+  )
+  const monthlyDailySummaries = useMemo(
+    () => dailySummaries.filter((summary) => summary.date.startsWith(selectedSummaryMonth)),
+    [dailySummaries, selectedSummaryMonth]
   )
   const groupedEntries = useMemo(() => {
     const groups = new Map()
@@ -777,8 +782,19 @@ export default function AccountantBranchCDJ({
           <div className="cash-advance-history-heading">
             <div>
               <h4>Daily Summary</h4>
-              <p>{dailySummaries.length} {dailySummaries.length === 1 ? 'day' : 'days'} summarized</p>
+              <p>{monthlyDailySummaries.length} {monthlyDailySummaries.length === 1 ? 'day' : 'days'} summarized</p>
             </div>
+            <label className="cash-advance-month-control">
+              <span>Summary month</span>
+              <input
+                type="month"
+                value={selectedSummaryMonth}
+                onChange={(event) => {
+                  setSelectedSummaryMonth(event.target.value)
+                  setSelectedSummaryDate('')
+                }}
+              />
+            </label>
           </div>
           <div
             className="cash-advance-table-wrap"
@@ -801,7 +817,7 @@ export default function AccountantBranchCDJ({
                 </tr>
               </thead>
               <tbody>
-                {dailySummaries.map((summary) => (
+                {monthlyDailySummaries.map((summary) => (
                   <tr
                     key={summary.date}
                     className={`branch-daily-summary-row${selectedSummaryDate === summary.date ? ' branch-daily-summary-row-selected' : ''}`}
@@ -835,10 +851,12 @@ export default function AccountantBranchCDJ({
                     ))}
                   </tr>
                 ))}
-                {!isLoadingDailySummaries && !dailySummaryError && dailySummaries.length === 0 && (
+                {!isLoadingDailySummaries && !dailySummaryError && monthlyDailySummaries.length === 0 && (
                   <tr>
                     <td className="employee-empty-state" colSpan={accountTitles.length + 8}>
-                      No daily summaries are available for this branch.
+                      {dailySummaries.length === 0
+                        ? 'No daily summaries are available for this branch.'
+                        : 'No daily summaries are available for the selected month.'}
                     </td>
                   </tr>
                 )}

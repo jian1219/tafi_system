@@ -1,0 +1,270 @@
+EMPLOYEE APP
+BRANCH DAILY INVENTORY LOG
+SUPABASE INTEGRATION GUIDE
+=========================
+
+PURPOSE
+-------
+TAFI Admin controls which employee-linked accounts may use the Branch Daily
+Inventory Log. An allowed employee can view the inventory items for their
+own branch and record that day's total usage. Supabase validates the employee
+app session, active employee status, access grant, and branch ownership for
+every request.
+
+The TAFI Admin access-management screen is in TAFI Connect > Branch Inventory
+Checking. Standalone employee accounts and TAFI - HO employees are not granted
+access to this branch-only feature.
+
+
+1. APPLY THE SUPABASE MIGRATION
+-------------------------------
+Apply the existing prerequisite migrations to the same Supabase project:
+
+  supabase/tafi_admin_management.sql
+  supabase/accountant_management.sql
+  supabase/tafi_admin_inventory.sql
+  supabase/tafi_stock_inventory.sql
+  supabase/branch_management.sql
+  supabase/branch_inventory.sql
+  supabase/super_admin_employee_accounts.sql
+  supabase/super_admin_standalone_employee_accounts.sql
+  supabase/employee_app_authentication.sql
+
+Then apply:
+
+  supabase/employee_app_branch_daily_inventory.sql
+
+The migration creates the access-control table and RPCs. SQL files in the
+repository are not automatically applied to the live Supabase project. Apply
+the migration in the project's Supabase SQL Editor or normal migration
+deployment workflow before calling the new RPCs.
+
+
+2. EMPLOYEE APP WORKFLOW
+------------------------
+After login, keep the employee_app_login session_token in the app's secure
+session storage. Do not send an employee ID or branch ID from the app to decide
+what data the employee can see; Supabase derives both from the session.
+
+Step A - check permission:
+
+  employee_app_get_branch_daily_inventory_access(
+    p_session_token uuid
+  )
+
+Returns one row for an active employee session:
+  can_use_daily_inventory_log boolean
+  employee_account_id uuid
+  employee_id uuid
+  employee_code text
+  employee_name text
+  branch_id uuid
+  branch_name text
+
+Invalid/expired sessions return no rows. If permission is false, hide the
+Daily Inventory Log entry point. The read and write RPCs still enforce access
+server-side, so hiding the feature in Flutter is not the security control.
+
+Step B - load today's branch items:
+
+  employee_app_list_branch_daily_inventory(
+    p_session_token uuid
+  )
+
+Returns rows for the employee's branch and current Asia/Manila date:
+  usage_date date
+  branch_inventory_id uuid
+  stock_no text
+  category text
+  item_description text
+  unit_of_measure text
+  available numeric
+  beginning_stock numeric
+  usage_quantity numeric
+  ending_stock numeric
+
+The result includes branch items even when no usage has been entered today.
+Use branch_inventory_id as the stable item key. Display the stock number,
+category, description, unit, beginning stock, today's usage, and ending stock.
+
+Step C - save today's total usage for one item:
+
+  employee_app_record_branch_daily_inventory_usage(
+    p_session_token uuid,
+    p_branch_inventory_id uuid,
+    p_usage_quantity numeric
+  )
+
+Returns the branch_inventory_daily_log row ID (uuid). Send the full daily
+usage total for that item, not an increment to add to the previous value.
+Saving again replaces today's total and adjusts remaining branch stock by
+the difference. Quantity must be zero or greater, have at most three decimal
+places, and not exceed beginning/available stock. The date is assigned by
+Supabase using Asia/Manila time; the app cannot submit a different date.
+
+All three calls are Supabase RPC calls, for example:
+
+  await supabase.rpc(
+    'employee_app_get_branch_daily_inventory_access',
+    { p_session_token: sessionToken }
+  );
+
+  await supabase.rpc(
+    'employee_app_list_branch_daily_inventory',
+    { p_session_token: sessionToken }
+  );
+
+  await supabase.rpc(
+    'employee_app_record_branch_daily_inventory_usage',
+    {
+      p_session_token: sessionToken,
+      p_branch_inventory_id: branchInventoryId,
+      p_usage_quantity: usageQuantity
+    }
+  );
+
+Handle RPC errors in the Flutter UI. Permission can be revoked while a user
+has the app open, so do not assume that a previous permission check is valid
+for later requests.
+
+
+3. TABLES AND COLUMNS USED BY THE FEATURE
+-----------------------------------------
+The app must use the RPCs above rather than selecting or updating these tables
+directly. Row Level Security is enabled and direct access is revoked.
+
+public.employee
+  id                     Employee UUID.
+  branch_id              The employee's assigned branch.
+  employee_code          Employee identifier shown in the app.
+  name                   Employee's display name.
+  employment_status      Only active employees can use the feature.
+
+public.employee_account
+  id                     Employee account UUID. This is the account key used
+                         by the access grant.
+  employee_id            Linked employee UUID; null for standalone accounts.
+  email                  Employee account email.
+  password_hash          Never read or display this field in Flutter.
+
+public.employee_app_session
+  session_token          Opaque UUID returned by employee_app_login.
+  employee_account_id    Account that owns the session.
+  created_at             Session creation time.
+  expires_at             Session expiry time; employee sessions expire after
+                         12 hours.
+  Do not query this table directly. Pass the session token to employee RPCs.
+
+public.employee_branch_daily_inventory_access
+  employee_account_id            Primary key and employee_account.id reference.
+  can_use_daily_inventory_log    TAFI Admin's allow/deny setting.
+  updated_by_tafi_admin_id       TAFI Admin who last changed the setting.
+  created_at                     Grant-setting row creation time.
+  updated_at                     Last access-setting change time.
+  This table is private. Manage it through the TAFI Admin RPCs only.
+
+public.branch
+  id                     Branch UUID.
+  name                   Branch display name.
+  The employee's branch is resolved from employee.branch_id by Supabase.
+
+public.inventory_information
+  id                     Shared inventory catalog UUID.
+  stock_no               Stock number.
+  category               Item category.
+  item_description       Item description.
+  unit_of_measure        Unit used for item quantities.
+  supplier               Catalog supplier.
+  created_at             Catalog creation time.
+  created_by_accountant_id / created_by_tafi_admin_id
+                         Optional administrator creator references.
+
+public.tafi_stock_inventory
+  id                     TAFI stock-inventory UUID.
+  inventory_id           Reference to inventory_information.id.
+  stock_no               Stock number copied from the catalog.
+  item_description       Description copied from the catalog.
+  unit_of_measure        Unit copied from the catalog.
+  available              TAFI/head-office stock quantity, not the branch's
+                         current quantity.
+  created_at             Row creation time.
+
+public.branch_inventory
+  id                     Branch inventory UUID; returned as
+                         branch_inventory_id by the RPC.
+  branch_id              Owning branch UUID.
+  stock_inventory_id     Optional reference to tafi_stock_inventory.id.
+                         Null when this is a branch-local item.
+  local_stock_no         Stock number for a branch-local item.
+  local_item_description Description for a branch-local item.
+  local_unit_of_measure  Unit for a branch-local item.
+  local_category         Category for a branch-local item.
+  available              Current remaining quantity for this branch item.
+  created_at             Row creation time.
+  For catalog-linked items, the RPC uses catalog values. For local items, it
+  uses the local_* values. The RPC supplies the correct display fields.
+
+public.branch_inventory_daily_log
+  id                             Daily log UUID.
+  branch_inventory_id            Branch item UUID.
+  usage_date                      Daily log date, based on Asia/Manila.
+  beginning_stock                 Quantity available at the start of that
+                                  day's log.
+  usage_quantity                  Full usage total entered for that item/day.
+  ending_stock                    Generated as beginning_stock minus
+                                  usage_quantity; do not write this column.
+  created_at                      Row creation time.
+  created_by_employee_account_id  Employee account that first created the row
+                                  through the employee app; null for older or
+                                  administrator-created rows.
+  updated_by_employee_account_id  Employee account that most recently saved
+                                  the row through the employee app; null for
+                                  older or administrator-created rows.
+  There is one row per branch_inventory_id and usage_date. The RPC also
+  updates branch_inventory.available in the same transaction.
+
+Do not use public.stock_out_records for this screen. That table is the
+barcode-based TAFI stock-out flow and is separate from branch daily usage.
+
+
+4. TAFI ADMIN ACCESS-MANAGEMENT RPCS
+-----------------------------------
+These RPCs require a valid TAFI Admin session token and are intended only for
+the TAFI Admin web application:
+
+  tafi_admin_list_branch_daily_inventory_access(
+    p_session_token uuid
+  )
+    Returns employee_account_id, employee_id, employee_code, employee_name,
+    account_email, branch_id, branch_name, employment_status,
+    can_use_daily_inventory_log, and updated_at.
+
+  tafi_admin_set_branch_daily_inventory_access(
+    p_session_token uuid,
+    p_employee_account_id uuid,
+    p_can_use_daily_inventory_log boolean
+  )
+    Returns the saved boolean setting. Only active, employee-linked accounts
+    in a branch can be granted access. TAFI - HO employees cannot be granted
+    branch-log access. Inactive employee access can be revoked.
+
+Never use a TAFI Admin token in the Flutter employee app or an employee app
+token in a TAFI Admin RPC.
+
+
+5. SECURITY AND BEHAVIOR
+------------------------
+The employee app should connect with the project's normal public anon key and
+the employee session token. Never ship a Supabase service-role key in Flutter.
+Do not grant direct table access to anon or authenticated.
+
+Each employee data RPC validates the employee_app_session expiry, current
+active employment status, current access grant, and branch association.
+Revoking access in TAFI Connect takes effect on the next RPC. Changing an
+employee's status away from active also invalidates employee app sessions.
+
+The employee app cannot choose another employee, branch, or usage date.
+Database constraints and the write RPC enforce nonnegative values, three
+decimal places, available stock limits, and one item/day row. The write RPC
+locks the branch inventory item while updating its daily log and remaining
+quantity.
