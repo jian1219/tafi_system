@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Megaphone, Trash2 } from 'lucide-react'
+import { Download, Megaphone, Plus, Trash2, X } from 'lucide-react'
 import {
 	createTafiAdminAnnouncement,
 	deleteTafiAdminAnnouncement,
@@ -80,12 +80,16 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 	const [isLoading, setIsLoading] = useState(true)
 	const [isSaving, setIsSaving] = useState(false)
 	const [deletingId, setDeletingId] = useState(null)
+	const [announcementPendingDelete, setAnnouncementPendingDelete] = useState(null)
 	const [downloadingId, setDownloadingId] = useState(null)
 	const [refreshKey, setRefreshKey] = useState(0)
 	const [loadError, setLoadError] = useState('')
+	const [deleteError, setDeleteError] = useState('')
 	const [formError, setFormError] = useState('')
 	const [formMessage, setFormMessage] = useState('')
 	const attachmentInputRef = useRef(null)
+	const composerDialogRef = useRef(null)
+	const deleteDialogRef = useRef(null)
 
 	useEffect(() => {
 		let isCurrent = true
@@ -172,6 +176,7 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 			setAttachment(null)
 			setPublishAt(getLocalDateTimeValue())
 			setFormMessage('Announcement saved.')
+			composerDialogRef.current?.close()
 			setIsLoading(true)
 			setLoadError('')
 			setRefreshKey((current) => current + 1)
@@ -203,21 +208,32 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 		downloadBase64File(file)
 	}
 
-	const removeAnnouncement = async (announcement) => {
-		if (!window.confirm('Delete this announcement? This cannot be undone.')) return
+	const openDeleteDialog = (announcement) => {
+		setAnnouncementPendingDelete(announcement)
+		setDeleteError('')
+		setLoadError('')
+		deleteDialogRef.current?.showModal()
+	}
+
+	const removeAnnouncement = async () => {
+		if (!announcementPendingDelete || deletingId) return
+		const announcement = announcementPendingDelete
 		setDeletingId(announcement.announcement_id)
 		setLoadError('')
+		setDeleteError('')
 		const { error } = await deleteTafiAdminAnnouncement(
 			sessionToken,
 			announcement.announcement_id
 		)
 		setDeletingId(null)
 		if (error) {
+			setDeleteError(error.message)
 			setLoadError(error.message)
 			return
 		}
 		setIsLoading(true)
 		setRefreshKey((current) => current + 1)
+		deleteDialogRef.current?.close()
 	}
 
 	const clearAttachment = () => {
@@ -225,14 +241,115 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 		if (attachmentInputRef.current) attachmentInputRef.current.value = ''
 	}
 
+	const openComposer = () => {
+		setFormError('')
+		setFormMessage('')
+		composerDialogRef.current?.showModal()
+	}
+
 	return (
 		<div className="tafi-announcement-workspace">
-			<section className="employee-detail-panel">
-				<div className="employee-detail-panel-heading">
+			<header className="tafi-announcement-page-header">
+				<div>
+					<p className="tafi-announcement-eyebrow"><Megaphone size={15} aria-hidden="true" /> TAFI Connect</p>
+					<h2>Announcements</h2>
+					<p>Share important updates with employees in the TAFI Connect app.</p>
+				</div>
+				<button type="button" className="tafi-announcement-new-post" onClick={openComposer}>
+					<Plus size={18} aria-hidden="true" />
+					New post
+				</button>
+			</header>
+
+			{formMessage && <p className="tafi-announcement-success" role="status">{formMessage}</p>}
+
+			<section className="employee-detail-panel tafi-announcement-posts-panel">
+				<div className="tafi-announcement-posts-heading">
 					<div>
-						<h4><Megaphone size={18} aria-hidden="true" /> New announcement</h4>
-						<p>Add announcement text, an optional image or file, and when it should appear in TAFI Connect.</p>
+						<h3>Recent posts</h3>
+						<p>Manage scheduled announcements and updates shared with employees.</p>
 					</div>
+					{!isLoading && <span className="tafi-announcement-count">{announcements.length} {announcements.length === 1 ? 'post' : 'posts'}</span>}
+				</div>
+				{loadError && <p className="add-employee-error" role="alert">{loadError}</p>}
+				{isLoading ? (
+					<p className="tafi-announcement-loading" role="status">Loading announcements…</p>
+				) : announcements.length === 0 ? (
+					<div className="tafi-announcement-empty">
+						<span className="tafi-announcement-empty-icon"><Megaphone size={22} aria-hidden="true" /></span>
+						<h4>No announcements yet</h4>
+						<p>Your posts will appear here after you publish or schedule them.</p>
+						<button type="button" className="tafi-announcement-empty-action" onClick={openComposer}>
+							<Plus size={16} aria-hidden="true" />
+							Create your first post
+						</button>
+					</div>
+				) : (
+					<div className="tafi-announcement-list">
+						{announcements.map((announcement) => {
+							const isScheduled = !announcement.is_published
+							return (
+								<article className="tafi-announcement-card" key={announcement.announcement_id}>
+									<div className="tafi-announcement-card-heading">
+										<div className="tafi-announcement-card-meta">
+											<strong className={`tafi-announcement-status ${isScheduled ? 'is-scheduled' : 'is-published'}`}>
+												{isScheduled ? 'Scheduled' : 'Published'}
+											</strong>
+											<time dateTime={announcement.publish_at}>{formatPublishAt(announcement.publish_at)}</time>
+										</div>
+									</div>
+									{announcement.body && <p>{announcement.body}</p>}
+									{announcement.attachment_name && (
+										<div className="tafi-announcement-card-attachment">
+											<span className="tafi-announcement-attachment-name">{announcement.attachment_name}</span>
+											<button
+												type="button"
+												className="tafi-announcement-download"
+												disabled={downloadingId === announcement.announcement_id}
+												onClick={() => downloadAttachment(announcement)}
+											>
+												<Download size={16} aria-hidden="true" />
+												{downloadingId === announcement.announcement_id ? 'Loading…' : 'Download'}
+											</button>
+										</div>
+									)}
+									<div className="tafi-announcement-card-actions">
+										<button
+											type="button"
+											className="tafi-announcement-delete"
+											disabled={deletingId === announcement.announcement_id}
+											onClick={() => openDeleteDialog(announcement)}
+										>
+											<Trash2 size={16} aria-hidden="true" />
+											{deletingId === announcement.announcement_id ? 'Deleting…' : 'Delete'}
+										</button>
+									</div>
+								</article>
+							)
+						})}
+					</div>
+				)}
+			</section>
+
+			<dialog
+				ref={composerDialogRef}
+				className="tafi-announcement-dialog"
+				aria-labelledby="tafi-announcement-dialog-title"
+			>
+				<div className="tafi-announcement-dialog-heading">
+					<div>
+						<p className="tafi-announcement-eyebrow"><Megaphone size={15} aria-hidden="true" /> Create a post</p>
+						<h3 id="tafi-announcement-dialog-title">New announcement</h3>
+						<p>Write your update and choose when it should reach employees.</p>
+					</div>
+					<button
+						type="button"
+						className="tafi-announcement-dialog-close"
+						aria-label="Close new announcement"
+						onClick={() => composerDialogRef.current?.close()}
+					>
+						<X size={19} aria-hidden="true" />
+					</button>
 				</div>
 				<form className="tafi-announcement-form" onSubmit={submitAnnouncement}>
 					<label className="tafi-announcement-body">
@@ -250,7 +367,7 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 						/>
 					</label>
 					<label>
-						<span>Image or file (optional)</span>
+						<span>Image or file <small>(optional)</small></span>
 						<input
 							ref={attachmentInputRef}
 							type="file"
@@ -271,11 +388,11 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 								setFormMessage('')
 							}}
 						/>
-						<small>Future announcements appear in the employee app when this time arrives.</small>
+						<small>Future posts appear in the employee app at this time.</small>
 					</label>
 					{attachment && (
 						<p className="tafi-announcement-selected-file">
-							Selected: {attachment.name} ({(attachment.size / (1024 * 1024)).toFixed(1)} MB)
+							{attachment.name} ({(attachment.size / (1024 * 1024)).toFixed(1)} MB)
 							<button
 								type="button"
 								className="tafi-announcement-clear-file"
@@ -285,72 +402,60 @@ export default function TafiConnectAnnouncement({ sessionToken }) {
 							</button>
 						</p>
 					)}
-					<div className="employee-personal-actions">
-						{formError && <p className="add-employee-error" role="alert">{formError}</p>}
-						{formMessage && <p className="employee-personal-saved" role="status">{formMessage}</p>}
-						<button type="submit" className="add-employee-submit" disabled={isSaving}>
-							{isSaving ? 'Saving…' : 'Save announcement'}
+					{formError && <p className="tafi-announcement-form-error" role="alert">{formError}</p>}
+					<div className="tafi-announcement-form-actions">
+						<button
+							type="button"
+							className="tafi-announcement-cancel"
+							disabled={isSaving}
+							onClick={() => composerDialogRef.current?.close()}
+						>
+							Cancel
+						</button>
+						<button type="submit" className="tafi-announcement-submit" disabled={isSaving}>
+							{isSaving ? 'Saving…' : 'Publish announcement'}
 						</button>
 					</div>
 				</form>
-			</section>
+			</dialog>
 
-			<section className="employee-detail-panel">
-				<div className="employee-detail-panel-heading">
+			<dialog
+				ref={deleteDialogRef}
+				className="tafi-announcement-dialog tafi-announcement-delete-dialog"
+				aria-labelledby="tafi-announcement-delete-title"
+				onClose={() => setAnnouncementPendingDelete(null)}
+				onCancel={(event) => {
+					if (deletingId) event.preventDefault()
+				}}
+			>
+				<div className="tafi-announcement-delete-content">
+					<span className="tafi-announcement-delete-icon"><Trash2 size={20} aria-hidden="true" /></span>
 					<div>
-						<h4>Announcements</h4>
-						<p>Scheduled announcements and announcements already shown in TAFI Connect.</p>
+						<h3 id="tafi-announcement-delete-title">Delete this announcement?</h3>
+						<p>This post will be permanently removed from TAFI Connect. This action cannot be undone.</p>
 					</div>
 				</div>
-				{loadError && <p className="add-employee-error" role="alert">{loadError}</p>}
-				{isLoading ? (
-					<p role="status">Loading announcements…</p>
-				) : announcements.length === 0 ? (
-					<p>No announcements yet.</p>
-				) : (
-					<div className="tafi-announcement-list">
-						{announcements.map((announcement) => {
-							const isScheduled = !announcement.is_published
-							return (
-								<article className="tafi-announcement-card" key={announcement.announcement_id}>
-									<div className="tafi-announcement-card-heading">
-										<strong>{isScheduled ? 'Scheduled' : 'Published'}</strong>
-										<time dateTime={announcement.publish_at}>
-											{formatPublishAt(announcement.publish_at)}
-										</time>
-									</div>
-									{announcement.body && <p>{announcement.body}</p>}
-									{announcement.attachment_name && (
-										<div className="tafi-announcement-card-attachment">
-											<span>{announcement.attachment_name}</span>
-											<button
-												type="button"
-												className="add-employee-button"
-												disabled={downloadingId === announcement.announcement_id}
-												onClick={() => downloadAttachment(announcement)}
-											>
-												<Download size={16} aria-hidden="true" />
-												{downloadingId === announcement.announcement_id ? 'Loading…' : 'Download'}
-											</button>
-										</div>
-									)}
-									<div className="tafi-announcement-card-actions">
-										<button
-											type="button"
-											className="employee-profile-cancel"
-											disabled={deletingId === announcement.announcement_id}
-											onClick={() => removeAnnouncement(announcement)}
-										>
-											<Trash2 size={16} aria-hidden="true" />
-											{deletingId === announcement.announcement_id ? 'Deleting…' : 'Delete'}
-										</button>
-									</div>
-								</article>
-							)
-						})}
-					</div>
-				)}
-			</section>
+				{deleteError && <p className="tafi-announcement-form-error" role="alert">{deleteError}</p>}
+				<div className="tafi-announcement-delete-actions">
+					<button
+						type="button"
+						className="tafi-announcement-cancel"
+						disabled={Boolean(deletingId)}
+						onClick={() => deleteDialogRef.current?.close()}
+					>
+						Cancel
+					</button>
+					<button
+						type="button"
+						className="tafi-announcement-confirm-delete"
+						disabled={!announcementPendingDelete || Boolean(deletingId)}
+						onClick={removeAnnouncement}
+					>
+						<Trash2 size={16} aria-hidden="true" />
+						{deletingId ? 'Deleting…' : 'Delete post'}
+					</button>
+				</div>
+			</dialog>
 		</div>
 	)
 }

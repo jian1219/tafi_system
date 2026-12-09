@@ -21,6 +21,7 @@ import BranchAdminEmployee from './Branch_admin_employee'
 import BranchAttendanceMonitoring from './Branch_attendance_monitoring'
 import BranchAutomaticFacialAttendance from './Branch_automatic_facial_attendance'
 import BranchPayroll from './Branch_Payroll'
+import BranchAdminPayslip from './Branch_admin_payslip'
 //import BranchReport from './Branch_report'
 //import BranchMandatoryContributionEmployee from './Branch_Mandatory_contribution_employee'
 import BranchCashAdvance from './Branch_Cash_advance'
@@ -63,7 +64,8 @@ const navigationGroups = [
       { name: 'Others Addition Pay', label: 'Other Addition Pay', component: BranchOtherAdditionPay, icon: PlusCircle },
       { name: 'Others Deduction Pay', label: 'Other Deduction Pay', component: BranchOtherDeduction, icon: MinusCircle },
       { name: 'Cash Advance Pay', label: 'Cash Advance', component: BranchCashAdvance, icon: CircleDollarSign },
-      { name: 'Branch payroll', label: 'Branch Payroll', component: BranchPayroll, icon: Wallet }
+      { name: 'Branch payroll', label: 'Branch Payroll', component: BranchPayroll, icon: Wallet },
+      { name: 'Employee Payslips', label: 'Payslips', component: BranchAdminPayslip, icon: Receipt }
     ]
   },
    {

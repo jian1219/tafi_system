@@ -1910,14 +1910,513 @@ button {
 
 .tafi-announcement-workspace {
   display: grid;
+  gap: 20px;
+}
+
+.tafi-connect-discovery {
+  display: grid;
+  gap: 20px;
+}
+
+.tafi-connect-discovery-header {
+  padding: 26px 30px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #eff6ff 0%, #f8fafc 58%, #eef2ff 100%);
+}
+
+.tafi-connect-discovery-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tafi-connect-discovery-header h2 {
+  margin: 8px 0 5px;
+  color: #0f172a;
+  font-size: 1.65rem;
+  letter-spacing: -0.035em;
+}
+
+.tafi-connect-discovery-header > div > p:last-child {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.tafi-connect-discovery-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+}
+
+.tafi-connect-discovery-card {
+  display: grid;
+  min-height: 250px;
+  grid-template-rows: auto 1fr;
+  gap: 22px;
+  padding: 23px;
+  border: 1px solid #e2e8f0;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 5px 16px rgb(15 23 42 / 4%);
+}
+
+.tafi-connect-discovery-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.tafi-connect-discovery-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.tafi-connect-discovery-icon.is-purple {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.tafi-connect-discovery-card-heading p {
+  margin: 0 0 3px;
+  color: #64748b;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tafi-connect-discovery-card-heading h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.tafi-connect-discovery-section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tafi-connect-discovery-add {
+  display: inline-flex;
+  min-height: 39px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  background: #1d4ed8;
+  color: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.tafi-connect-discovery-add:hover {
+  background: #1e40af;
+}
+
+.tafi-connect-discovery-add:focus-visible,
+.tafi-connect-director-action:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.tafi-connect-discovery-success {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid #bbf7d0;
+  border-radius: 9px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 0.84rem;
+}
+
+.tafi-connect-discovery-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.84rem;
+}
+
+.tafi-connect-discovery-error p {
+  margin: 0;
+}
+
+.tafi-connect-discovery-error button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #991b1b;
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tafi-connect-discovery-empty {
+  display: grid;
+  min-height: 120px;
+  place-items: center;
+  padding: 20px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 11px;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.tafi-connect-discovery-empty p {
+  max-width: 260px;
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.tafi-connect-discovery-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.tafi-connect-discovery-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.tafi-connect-discovery-table th,
+.tafi-connect-discovery-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 0.84rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.tafi-connect-discovery-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.tafi-connect-discovery-table th:first-child {
+  width: 130px;
+}
+
+.tafi-connect-discovery-table th:nth-child(2),
+.tafi-connect-discovery-table th:nth-child(3) {
+  width: 20%;
+}
+
+.tafi-connect-discovery-table th:nth-child(4) {
+  width: 32%;
+}
+
+.tafi-connect-discovery-table th:last-child {
+  width: 170px;
+}
+
+.tafi-connect-discovery-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tafi-connect-discovery-table .tafi-connect-discovery-table-empty {
+  padding: 28px 16px;
+  color: #64748b;
+  text-align: center;
+}
+
+.tafi-connect-director-image {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.tafi-connect-director-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tafi-connect-director-image-preview {
+  width: 82px;
+  height: 82px;
+  margin-top: 3px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  object-fit: cover;
+}
+
+.tafi-connect-director-name {
+  color: #0f172a !important;
+  font-weight: 750;
+}
+
+.tafi-connect-director-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tafi-connect-director-action {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tafi-connect-director-action:hover {
+  background: #f8fafc;
+}
+
+.tafi-connect-director-action.is-delete {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.tafi-connect-director-action.is-delete:hover {
+  background: #fef2f2;
+}
+
+.tafi-announcement-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 26px 30px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #eff6ff 0%, #f8fafc 58%, #eef2ff 100%);
+}
+
+.tafi-announcement-page-header h2 {
+  margin: 8px 0 5px;
+  color: #0f172a;
+  font-size: 1.65rem;
+  letter-spacing: -0.035em;
+}
+
+.tafi-announcement-page-header > div > p:last-child {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.tafi-announcement-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tafi-announcement-new-post,
+.tafi-announcement-empty-action,
+.tafi-announcement-download,
+.tafi-announcement-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #1d4ed8;
+  border-radius: 9px;
+  background: #1d4ed8;
+  color: #fff;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.tafi-announcement-new-post {
+  min-height: 44px;
+  padding: 0 16px;
+  box-shadow: 0 5px 12px rgb(29 78 216 / 16%);
+  white-space: nowrap;
+}
+
+.tafi-announcement-new-post:hover,
+.tafi-announcement-empty-action:hover,
+.tafi-announcement-download:hover,
+.tafi-announcement-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #1e40af;
+}
+
+.tafi-announcement-new-post:focus-visible,
+.tafi-announcement-empty-action:focus-visible,
+.tafi-announcement-download:focus-visible,
+.tafi-announcement-submit:focus-visible,
+.tafi-announcement-dialog-close:focus-visible,
+.tafi-announcement-cancel:focus-visible,
+.tafi-announcement-delete:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.tafi-announcement-new-post:disabled,
+.tafi-announcement-download:disabled,
+.tafi-announcement-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.tafi-announcement-success {
+  margin: 0;
+  padding: 12px 15px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.tafi-announcement-posts-panel {
+  padding: 22px;
+  border-radius: 16px;
+}
+
+.tafi-announcement-posts-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.tafi-announcement-posts-heading h3 {
+  margin: 0 0 5px;
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.tafi-announcement-posts-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.tafi-announcement-count {
+  padding: 5px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tafi-announcement-loading {
+  padding: 20px 0;
+  color: #64748b;
+  text-align: center;
+}
+
+.tafi-announcement-empty {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 42px 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 13px;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.tafi-announcement-empty-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.tafi-announcement-empty h4 {
+  margin: 3px 0 0;
+  color: #0f172a;
+  font-size: 0.98rem;
+}
+
+.tafi-announcement-empty p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.tafi-announcement-empty-action {
+  min-height: 38px;
+  margin-top: 7px;
+  padding: 0 13px;
+  font-size: 0.82rem;
 }
 
 .tafi-announcement-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 14px;
+  gap: 17px;
 }
 
 .tafi-announcement-form label {
@@ -1945,8 +2444,14 @@ button {
 }
 
 .tafi-announcement-form textarea {
-  min-height: 132px;
+  min-height: 150px;
   resize: vertical;
+}
+
+.tafi-announcement-form input:focus,
+.tafi-announcement-form textarea:focus {
+  border-color: #3b82f6;
+  outline: 3px solid rgb(59 130 246 / 15%);
 }
 
 .tafi-announcement-form small {
@@ -1959,9 +2464,215 @@ button {
   grid-column: 1 / -1;
 }
 
+.tafi-announcement-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(700px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+  padding: 25px;
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  border: 1px solid #e2e8f0;
+  border-radius: 17px;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 24px 80px rgb(15 23 42 / 25%);
+}
+
+.tafi-connect-director-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+}
+
+.tafi-connect-director-description {
+  grid-column: 1 / -1;
+}
+
+.tafi-announcement-delete-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.tafi-announcement-dialog::backdrop {
+  background: rgb(15 23 42 / 52%);
+  backdrop-filter: blur(3px);
+}
+
+.tafi-announcement-delete-content {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.tafi-announcement-delete-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.tafi-announcement-delete-content h3 {
+  margin: 2px 0 6px;
+  color: #0f172a;
+  font-size: 1.08rem;
+}
+
+.tafi-announcement-delete-content p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.tafi-announcement-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.tafi-announcement-confirm-delete {
+  display: inline-flex;
+  min-height: 39px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid #b91c1c;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.tafi-announcement-confirm-delete:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.tafi-announcement-confirm-delete:focus-visible {
+  outline: 3px solid #fecaca;
+  outline-offset: 2px;
+}
+
+.tafi-announcement-confirm-delete:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.tafi-announcement-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.tafi-announcement-dialog-heading h3 {
+  margin: 8px 0 5px;
+  color: #0f172a;
+  font-size: 1.35rem;
+  letter-spacing: -0.025em;
+}
+
+.tafi-announcement-dialog-heading > div > p:last-child {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.tafi-announcement-dialog-close {
+  display: grid;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+}
+
+.tafi-announcement-dialog-close:hover {
+  background: #f1f5f9;
+}
+
 .tafi-announcement-selected-file {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.tafi-announcement-clear-file:hover {
+  color: #1e40af;
+}
+
+.tafi-announcement-form-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.82rem;
+}
+
+.tafi-announcement-form-actions {
   display: flex;
   grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.tafi-announcement-cancel,
+.tafi-announcement-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 39px;
+  padding: 0 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tafi-announcement-cancel:hover:not(:disabled),
+.tafi-announcement-delete:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.tafi-announcement-cancel:disabled,
+.tafi-announcement-delete:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tafi-announcement-submit {
+  min-height: 40px;
+  padding: 0 16px;
+}
+
+.tafi-announcement-selected-file {
+  display: flex;
   align-items: center;
   gap: 10px;
   margin: 0;
@@ -1980,16 +2691,22 @@ button {
 
 .tafi-announcement-list {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
 .tafi-announcement-card {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 18px;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #f8fafc;
+  border-radius: 13px;
+  background: #fff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tafi-announcement-card:hover {
+  border-color: #bfdbfe;
+  box-shadow: 0 7px 20px rgb(15 23 42 / 6%);
 }
 
 .tafi-announcement-card-heading,
@@ -2002,14 +2719,37 @@ button {
 }
 
 .tafi-announcement-card-heading strong {
-  color: #1d4ed8;
-  font-size: 0.85rem;
+  font-size: 0.74rem;
+}
+
+.tafi-announcement-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .tafi-announcement-card-heading time,
 .tafi-announcement-card-attachment span {
   color: #475569;
   font-size: 0.8rem;
+}
+
+.tafi-announcement-status {
+  padding: 5px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tafi-announcement-status.is-scheduled {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.tafi-announcement-status.is-published {
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .tafi-announcement-card > p {
@@ -2020,8 +2760,59 @@ button {
   white-space: pre-wrap;
 }
 
+.tafi-announcement-attachment-name {
+  overflow-wrap: anywhere;
+}
+
+.tafi-announcement-download {
+  min-height: 35px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+}
+
 .tafi-announcement-card-actions {
   justify-content: flex-end;
+}
+
+.tafi-announcement-delete {
+  color: #b91c1c;
+}
+
+@media (max-width: 640px) {
+  .tafi-connect-discovery-header {
+    padding: 21px;
+  }
+
+  .tafi-connect-discovery-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tafi-connect-discovery-card {
+    min-height: 220px;
+    padding: 18px;
+  }
+
+  .tafi-announcement-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 21px;
+  }
+
+  .tafi-announcement-posts-panel {
+    padding: 16px;
+  }
+
+  .tafi-announcement-posts-heading {
+    align-items: flex-start;
+  }
+
+  .tafi-announcement-dialog {
+    padding: 19px;
+  }
+
+  .tafi-announcement-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .tafi-connect-account-heading h4 {

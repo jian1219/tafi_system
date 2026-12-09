@@ -1,0 +1,56 @@
+EMPLOYEE ACCOUNT: GOVERNMENT ID NUMBERS
+========================================
+
+Purpose
+-------
+Show each signed-in employee their own TIN, SSS number, Pag-IBIG number, and
+PhilHealth number in the Employee Account profile. Do not allow an employee to
+request or view another employee's identifiers.
+
+Supabase migration
+------------------
+Apply supabase/employee_app_government_ids.sql after the employee schema and
+supabase/employee_app_data_access.sql have been applied.
+
+The migration creates:
+
+  employee_app_get_government_ids(p_session_token uuid)
+
+Pass the UUID session_token returned by employee_app_login. The function
+returns one row with these nullable text columns:
+
+  tin_number
+  sss_number
+  pagibig_number
+  philhealth_number
+
+The function accepts no employee ID. It validates the employee-app session
+through employee_app_current_employee_id, which rejects an invalid, expired,
+or inactive employee session and resolves the employee from that session.
+Therefore, the account can only retrieve identifiers belonging to its signed-in
+employee. The function is SECURITY DEFINER with a fixed search_path; clients
+receive execute permission on the RPC, not direct employee-table access.
+
+Employee Account integration
+----------------------------
+1. Sign in with employee_app_login and keep the returned session_token using
+   the Employee Account's existing secure session-storage approach.
+2. Call the Supabase RPC employee_app_get_government_ids with only
+   p_session_token set to that session token. Do not send an employee ID or
+   accept one from a screen, URL, local storage, or other client input.
+3. Display the four returned values in the signed-in employee's own profile.
+   If a value is null or empty, show "Not provided" rather than another
+   employee's data.
+4. On an invalid/expired-session error, clear the local session and require
+   the employee to sign in again.
+5. Do not log, expose in analytics, or persist the returned identifiers in
+   unsecured local storage. Do not include them in a shared employee list,
+   search result, or another employee's profile.
+
+Existing API note
+-----------------
+employee_app_get_employee_info(p_session_token uuid) already includes these
+four fields in its larger employee-profile response. That RPC also uses the
+validated session to resolve the current employee. The new
+employee_app_get_government_ids RPC is the preferred call when this screen
+needs only the government identifiers.

@@ -1,0 +1,81 @@
+EMPLOYEE ACCOUNT - BOARD OF DIRECTORS
+=====================================
+
+WHAT THIS SECTION IS
+--------------------
+The Board of Directors section is a leadership directory for employees. It
+shows each director's profile image, name, position, and description. Every
+active employee account can see the same directory.
+
+SUPABASE SETUP
+--------------
+Apply these migrations before using the employee app RPC:
+
+  supabase/tafi_admin_management.sql
+  supabase/employee_app_authentication.sql
+  supabase/employee_app_data_access.sql
+  supabase/tafi_connect_discovery_board_directors.sql
+
+The board directors migration stores PNG image bytes in
+public.tafi_connect_board_director.profile_image_png. The table keeps RLS
+enabled and has no direct grants to client roles. Do not query the table from
+the employee app.
+
+EMPLOYEE APP RPC
+----------------
+Call this RPC with the session_token returned by employee_app_login:
+
+  employee_app_list_board_directors(p_session_token uuid)
+
+The RPC validates the active employee session through
+employee_app_current_employee_id and returns all board directors ordered by
+display_order, created_at, and director_id. It does not accept an employee ID
+or branch ID, so callers can only request the shared board directory.
+
+Each result contains:
+
+  director_id           UUID record ID
+  name                  Director name
+  position              Director position/title
+  description           Director description
+  profile_image_base64  Nullable Base64-encoded PNG content
+  display_order         Sort order, lower numbers first
+  created_at            Record creation timestamp
+
+The RPC returns zero rows if no directors have been added. If
+profile_image_base64 is null, show a placeholder image. Otherwise decode it as
+PNG bytes and display it as the profile image.
+
+FLUTTER EXAMPLE
+---------------
+Import dart:convert and call the RPC with the employee's current app session:
+
+  final rows = await supabase.rpc(
+    'employee_app_list_board_directors',
+    params: {'p_session_token': employeeSessionToken},
+  );
+
+  final directors = (rows as List)
+      .map((row) => Map<String, dynamic>.from(row as Map))
+      .toList();
+
+  if (directors.isNotEmpty) {
+    final encodedImage = directors.first['profile_image_base64'] as String?;
+    if (encodedImage != null && encodedImage.isNotEmpty) {
+      final pngBytes = base64Decode(encodedImage);
+      // Display with Image.memory(pngBytes, fit: BoxFit.cover).
+    }
+  }
+
+SECURITY AND SESSION HANDLING
+-----------------------------
+The RPC is SECURITY DEFINER with a fixed search_path. Client roles receive
+execute permission on this RPC only; the board table remains inaccessible
+directly. Do not send an employee ID or branch ID, and do not log the session
+token or Base64 image data. If the RPC reports an invalid, expired, or inactive
+employee session, clear the local session and require the employee to sign in
+again.
+
+The current TAFI System repository supplies the Supabase table and RPC. The
+separate Employee Account application must call this RPC and render the
+returned rows in its own Board of Directors screen.

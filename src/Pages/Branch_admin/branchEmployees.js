@@ -24,7 +24,9 @@ export async function getBranchEmployees(sessionToken) {
       id: employee.employee_code,
       name: employee.name,
       position: employee.employee_position,
-      dailyRate: Number(employee.daily_rate),
+      dailyRate: employee.daily_rate === null || employee.daily_rate === undefined
+        ? null
+        : Number(employee.daily_rate),
       todayStatus: statusLabels[employee.today_status] ?? 'Not marked',
       address: employee.address ?? '',
       placeOfBirth: employee.place_of_birth ?? '',

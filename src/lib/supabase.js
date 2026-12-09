@@ -2042,6 +2042,74 @@ export async function deleteTafiAdminAnnouncement(sessionToken, announcementId) 
   }
 }
 
+export async function listTafiAdminBoardDirectors(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_board_directors', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load board directors.')
+    }
+  }
+}
+
+export async function createTafiAdminBoardDirector(sessionToken, director) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_create_board_director', {
+      p_session_token: sessionToken,
+      p_name: director.name,
+      p_position: director.position,
+      p_description: director.description,
+      p_profile_image_png_base64: director.profileImageBase64,
+      p_display_order: director.displayOrder
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to create the board director.')
+    }
+  }
+}
+
+export async function updateTafiAdminBoardDirector(sessionToken, directorId, director) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_update_board_director', {
+      p_session_token: sessionToken,
+      p_director_id: directorId,
+      p_name: director.name,
+      p_position: director.position,
+      p_description: director.description,
+      p_profile_image_png_base64: director.profileImageBase64,
+      p_display_order: director.displayOrder
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the board director.')
+    }
+  }
+}
+
+export async function deleteTafiAdminBoardDirector(sessionToken, directorId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_delete_board_director', {
+      p_session_token: sessionToken,
+      p_director_id: directorId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the board director.')
+    }
+  }
+}
+
 export async function listTafiConnectEmployeeAccounts(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()

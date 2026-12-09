@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Home, LogOut, Megaphone, MinusCircle, Package, PlusCircle, Receipt, ShieldCheck, Trophy, Users, Wallet } from 'lucide-react'
+import { CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Compass, Home, LogOut, Megaphone, MinusCircle, Package, PlusCircle, Receipt, ShieldCheck, Trophy, Users, Wallet } from 'lucide-react'
 import {
 	listTafiAdminStockInScans,
 	listTafiAdminStockInventory,
@@ -31,6 +31,8 @@ const TafiAPSubsidiaryLedger = lazy(() => import('./TAFI_AP_Subsidiary_Ledger'))
 const TafiSales = lazy(() => import('./TAFI_Sales'))
 const TafiConnectAnnouncement = lazy(() => import('./TAFI_Connect_Announcement'))
 const TafiConnectEmployeeAccount = lazy(() => import('./TAFI_Connect_Employee_Account'))
+const TafiConnectDiscovery = lazy(() => import('./TAFI_Connect_Discovery'))
+const TafiPayslip = lazy(() => import('./TAFI_Payslip'))
 import logoImage from '../../images/Tafi logo transparent.png'
 
 const navigationGroups = [
@@ -52,7 +54,8 @@ const navigationGroups = [
 			{ id: 'other-additions', label: 'Other Addition Pay', icon: PlusCircle },
 			{ id: 'other-deductions', label: 'Other Deduction Pay', icon: MinusCircle },
 			{ id: 'cash-advance', label: 'Cash Advance', icon: CircleDollarSign },
-			{ id: 'payroll', label: 'Branch Payroll', icon: Wallet }
+			{ id: 'payroll', label: 'Branch Payroll', icon: Wallet },
+			{ id: 'payslips', label: 'Payslips', icon: Receipt }
 		]
 	},
 	{
@@ -91,6 +94,7 @@ const navigationGroups = [
 		id: 'tafi-connect',
 		label: 'TAFI Connect',
 		items: [
+			{ id: 'connect-discovery', label: 'Discovery', icon: Compass },
 			{ id: 'announcements', label: 'Announcement', icon: Megaphone },
 			{ id: 'employee-accounts', label: 'Employee Account', icon: Users }
 		]
@@ -323,6 +327,12 @@ export default function TafiDashboard() {
 									<TafiConnectEmployeeAccount sessionToken={tafiAdmin.session_token} />
 								</Suspense>
 							)
+						: activePage === 'connect-discovery'
+							? (
+								<Suspense fallback={<p className="other-deduction-message" role="status">Loading Discovery…</p>}>
+									<TafiConnectDiscovery sessionToken={tafiAdmin.session_token} />
+								</Suspense>
+							)
 						: activePage === 'attendance'
 							? <TafiEmployeeAttendance sessionToken={tafiAdmin.session_token} />
 							: activePage === 'rankings'
@@ -418,7 +428,13 @@ export default function TafiDashboard() {
 													<TafiCashAdvance sessionToken={tafiAdmin.session_token} />
 												</Suspense>
 												)
-											: <TafiBranchPayroll sessionToken={tafiAdmin.session_token} />}
+												: activePage === 'payslips'
+													? (
+														<Suspense fallback={<p className="other-deduction-message" role="status">Loading payslips…</p>}>
+															<TafiPayslip sessionToken={tafiAdmin.session_token} />
+														</Suspense>
+													)
+													: <TafiBranchPayroll sessionToken={tafiAdmin.session_token} />}
 				</section>
 			</main>
 		</div>
