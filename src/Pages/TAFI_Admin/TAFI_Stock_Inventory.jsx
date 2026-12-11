@@ -39,6 +39,12 @@ function formatRecordDate(value) {
 	return new Date(year, month - 1, day).toLocaleDateString()
 }
 
+function getBarcodeCreatedAtDate(value) {
+	if (!value) return null
+	const date = new Date(value)
+	return Number.isNaN(date.getTime()) ? null : date
+}
+
 function formatRecordMonth(value) {
 	const [year, month] = String(value ?? '').split('-').map(Number)
 	if (!year || !month) return 'all months'
@@ -91,6 +97,7 @@ export default function TafiStockInventory({ sessionToken }) {
 	const [selectedCogsStockNo, setSelectedCogsStockNo] = useState('')
 	const [isManualStockFormOpen, setIsManualStockFormOpen] = useState(false)
 	const [isManualStockHistoryOpen, setIsManualStockHistoryOpen] = useState(false)
+	const [isZeroAvailableModalOpen, setIsZeroAvailableModalOpen] = useState(false)
 	const [isExportingStock, setIsExportingStock] = useState(false)
 	const [stockExportError, setStockExportError] = useState('')
 	const [manualStockInventoryId, setManualStockInventoryId] = useState('')
@@ -271,6 +278,11 @@ export default function TafiStockInventory({ sessionToken }) {
 		})
 	}, [stockCategory, stockItems, stockSearch])
 
+	const zeroAvailableStockItems = useMemo(
+		() => stockItems.filter((item) => Number(item.available) === 0),
+		[stockItems]
+	)
+
 	const filteredBarcodeScans = useMemo(() => {
 		const query = barcodeSearch.trim().toLocaleLowerCase()
 		const matchingItems = barcodeScans.filter((item) => {
@@ -297,13 +309,23 @@ export default function TafiStockInventory({ sessionToken }) {
 		})
 	}, [barcodePriceFilter, barcodeScans, barcodeSearch])
 
-	const barcodeStockNumbers = useMemo(
-		() => [...new Set(barcodeScans
-			.map((item) => String(item.stock_no ?? '').trim())
-			.filter(Boolean))]
-			.sort((left, right) => left.localeCompare(right)),
-		[barcodeScans]
-	)
+	const stockNumbersWithNoPricedBarcodes = useMemo(() => {
+		const priceStatusByStockNo = new Map()
+		barcodeScans.forEach((item) => {
+			const stockNo = String(item.stock_no ?? '').trim()
+			if (!stockNo) return
+
+			priceStatusByStockNo.set(
+				stockNo,
+				(priceStatusByStockNo.get(stockNo) ?? true) && !hasBarcodeUnitPrice(item)
+			)
+		})
+
+		return [...priceStatusByStockNo]
+			.filter(([, allBarcodesUnpriced]) => allBarcodesUnpriced)
+			.map(([stockNo]) => stockNo)
+			.sort((left, right) => left.localeCompare(right))
+	}, [barcodeScans])
 	const unpricedBulkBarcodeCount = barcodeScans.filter(
 		(item) => String(item.stock_no ?? '').trim() === bulkBarcodeStockNo && !hasBarcodeUnitPrice(item)
 	).length
@@ -581,9 +603,14 @@ export default function TafiStockInventory({ sessionToken }) {
 			return
 		}
 
-		const matchingScans = barcodeScans.filter(
-			(item) => String(item.stock_no ?? '').trim() === stockNo && !hasBarcodeUnitPrice(item)
+		const stockScans = barcodeScans.filter(
+			(item) => String(item.stock_no ?? '').trim() === stockNo
 		)
+		const matchingScans = stockScans.filter((item) => !hasBarcodeUnitPrice(item))
+		if (matchingScans.length !== stockScans.length) {
+			setBulkBarcodePriceError(`Some barcodes for stock number ${stockNo} already have a price. Refresh and select a stock number with no priced barcodes.`)
+			return
+		}
 		if (!matchingScans.length) {
 			setBulkBarcodePriceError(`All barcode items for stock number ${stockNo} already have a per item price.`)
 			return
@@ -786,6 +813,7 @@ export default function TafiStockInventory({ sessionToken }) {
 			const worksheet = workbook.addWorksheet('Barcode Inventory')
 			worksheet.columns = [
 				{ header: 'Barcode', key: 'barcode', width: 24 },
+				{ header: 'Created at', key: 'createdAt', width: 24 },
 				{ header: 'Stock no.', key: 'stockNo', width: 18 },
 				{ header: 'Item description', key: 'description', width: 48 },
 				{ header: 'Unit of measure', key: 'unit', width: 22 },
@@ -793,14 +821,16 @@ export default function TafiStockInventory({ sessionToken }) {
 			]
 			worksheet.addRows(barcodeScans.map((item) => ({
 				barcode: item.barcode ?? '',
+				createdAt: getBarcodeCreatedAtDate(item.created_at),
 				stockNo: item.stock_no ?? '',
 				description: item.item_description ?? '',
 				unit: item.unit_of_measure ?? '',
 				price: hasBarcodeUnitPrice(item) ? Number(item.price) : null
 			})))
 			worksheet.getRow(1).font = { bold: true }
-			worksheet.getColumn(5).numFmt = '#,##0.00'
-			worksheet.autoFilter = 'A1:E1'
+			worksheet.getColumn(2).numFmt = 'yyyy-mm-dd'
+			worksheet.getColumn(6).numFmt = '#,##0.00'
+			worksheet.autoFilter = 'A1:F1'
 			worksheet.views = [{ state: 'frozen', ySplit: 1 }]
 
 			const workbookBuffer = await workbook.xlsx.writeBuffer()
@@ -1002,6 +1032,18 @@ export default function TafiStockInventory({ sessionToken }) {
 				aria-labelledby="tafi-stock-inventory-tab"
 				hidden={activeTab !== 'stock'}
 			>
+				<button
+					type="button"
+					className="tafi-stock-zero-available-card"
+					aria-haspopup="dialog"
+					aria-expanded={isZeroAvailableModalOpen}
+					aria-controls="tafi-zero-available-dialog"
+					onClick={() => setIsZeroAvailableModalOpen(true)}
+					disabled={isLoading || Boolean(loadError)}
+				>
+					<span>Items with zero available</span>
+					<strong>{isLoading || loadError ? '—' : zeroAvailableStockItems.length}</strong>
+				</button>
 				<div className="accountant-inventory-list-heading">
 					<div>
 						<h2>Stock on hand</h2>
@@ -1309,6 +1351,72 @@ export default function TafiStockInventory({ sessionToken }) {
 						</section>
 					</div>
 				)}
+				{isZeroAvailableModalOpen && (
+					<div
+						className="tafi-manual-history-backdrop"
+						role="presentation"
+						onMouseDown={(event) => {
+							if (event.target === event.currentTarget) setIsZeroAvailableModalOpen(false)
+						}}
+					>
+						<section
+							id="tafi-zero-available-dialog"
+							className="tafi-manual-history-dialog"
+							role="dialog"
+							aria-modal="true"
+							aria-labelledby="tafi-zero-available-title"
+							onKeyDown={(event) => {
+								if (event.key === 'Escape') setIsZeroAvailableModalOpen(false)
+							}}
+						>
+							<div className="tafi-manual-history-heading">
+								<div>
+									<h2 id="tafi-zero-available-title">Items with zero available</h2>
+									<p>
+										{zeroAvailableStockItems.length} item{zeroAvailableStockItems.length === 1 ? '' : 's'}
+									</p>
+								</div>
+								<div className="tafi-manual-history-actions">
+									<button
+										type="button"
+										className="payroll-xlsx-dialog-close"
+										aria-label="Close zero-available items"
+										onClick={() => setIsZeroAvailableModalOpen(false)}
+										autoFocus
+									>
+										<X size={18} aria-hidden="true" />
+									</button>
+								</div>
+							</div>
+							{zeroAvailableStockItems.length ? (
+								<div className="accountant-inventory-table-wrap tafi-manual-history-table-wrap">
+									<table className="accountant-inventory-table">
+										<thead>
+											<tr>
+												<th scope="col">Stock no.</th>
+												<th scope="col">Item description</th>
+												<th scope="col">Unit of measure</th>
+												<th scope="col">Available</th>
+											</tr>
+										</thead>
+										<tbody>
+											{zeroAvailableStockItems.map((item) => (
+												<tr key={item.stock_inventory_id} className="accountant-inventory-row-zero-stock">
+													<td>{item.stock_no}</td>
+													<td>{item.item_description}</td>
+													<td>{item.unit_of_measure}</td>
+													<td>{item.available}</td>
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</div>
+							) : (
+								<p className="accountant-inventory-empty">No items currently have zero available stock.</p>
+							)}
+						</section>
+					</div>
+				)}
 			</div>
 			<div
 				id="tafi-barcode-inventory-panel"
@@ -1391,7 +1499,7 @@ export default function TafiStockInventory({ sessionToken }) {
 									setIsBulkBarcodePriceFormOpen(shouldOpen)
 									setBulkBarcodePriceError('')
 									if (shouldOpen) {
-										setBulkBarcodeStockNo(barcodeStockNumbers[0] ?? '')
+										setBulkBarcodeStockNo(stockNumbersWithNoPricedBarcodes[0] ?? '')
 										setBulkBarcodePriceDraft('')
 									}
 								}}
@@ -1403,8 +1511,8 @@ export default function TafiStockInventory({ sessionToken }) {
 						{isBulkBarcodePriceFormOpen && (
 							<form className="tafi-barcode-bulk-price-form" onSubmit={saveBulkBarcodePrice}>
 								<p>
-									Apply one per item price to the {unpricedBulkBarcodeCount} unpriced barcode
-									{unpricedBulkBarcodeCount === 1 ? '' : 's'} with this stock number. Existing prices will not change.
+									Apply one per item price to all {unpricedBulkBarcodeCount} barcode
+									{unpricedBulkBarcodeCount === 1 ? '' : 's'} with this stock number.
 								</p>
 								<label htmlFor="tafi-barcode-bulk-stock-no">
 									<span>Stock no.</span>
@@ -1414,11 +1522,15 @@ export default function TafiStockInventory({ sessionToken }) {
 										onChange={(event) => setBulkBarcodeStockNo(event.target.value)}
 										required
 									>
-										{barcodeStockNumbers.map((stockNo) => (
+										<option value="">Select a stock number</option>
+										{stockNumbersWithNoPricedBarcodes.map((stockNo) => (
 											<option key={stockNo} value={stockNo}>{stockNo}</option>
 										))}
 									</select>
 								</label>
+								{!stockNumbersWithNoPricedBarcodes.length && (
+									<p className="accountant-inventory-empty">No stock numbers have all barcodes without a price.</p>
+								)}
 								<label htmlFor="tafi-barcode-bulk-price">
 									<span>Per item price</span>
 									<input
@@ -1436,9 +1548,9 @@ export default function TafiStockInventory({ sessionToken }) {
 									<button
 										type="submit"
 										className="accountant-inventory-add-toggle"
-										disabled={isSavingBulkBarcodePrice}
+										disabled={isSavingBulkBarcodePrice || !stockNumbersWithNoPricedBarcodes.length}
 									>
-										{isSavingBulkBarcodePrice ? 'Saving...' : 'Apply to unpriced'}
+										{isSavingBulkBarcodePrice ? 'Saving...' : 'Apply to all barcodes'}
 									</button>
 								</div>
 								{bulkBarcodePriceError && (
@@ -1470,6 +1582,7 @@ export default function TafiStockInventory({ sessionToken }) {
 									<thead>
 										<tr>
 											<th scope="col">Barcode</th>
+											<th scope="col">Created at</th>
 											<th scope="col">Stock no.</th>
 											<th scope="col">Item description</th>
 											<th scope="col">Unit of measure</th>
@@ -1486,6 +1599,7 @@ export default function TafiStockInventory({ sessionToken }) {
 												className={Number(item.scan_count) === 0 ? 'accountant-inventory-row-zero-stock' : undefined}
 											>
 												<td>{item.barcode}</td>
+												<td>{getBarcodeCreatedAtDate(item.created_at)?.toLocaleDateString() ?? 'Date unavailable'}</td>
 												<td>{item.stock_no}</td>
 												<td>{item.item_description}</td>
 												<td>{item.unit_of_measure}</td>

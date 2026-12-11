@@ -535,6 +535,48 @@ begin
 end;
 $$;
 
+create or replace function public.tafi_admin_clear_stock_request_preparation_items(
+  p_session_token uuid,
+  p_preparation_id uuid
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_deleted_count integer;
+begin
+  if not exists (
+    select 1
+    from public.tafi_admin_session as admin_session
+    where admin_session.session_token = p_session_token
+      and admin_session.expires_at > now()
+  ) then
+    raise exception 'TAFI Admin session is invalid or expired' using errcode = '28000';
+  end if;
+
+  perform 1
+  from public.tafi_stock_request_preparations as preparation
+  where preparation.id = p_preparation_id
+    and preparation.status = 'preparing'
+  for update;
+  if not found then
+    raise exception 'This stock request is no longer being prepared.';
+  end if;
+
+  delete from public.tafi_stock_request_preparation_items as item
+  where item.preparation_id = p_preparation_id;
+  get diagnostics v_deleted_count = row_count;
+
+  update public.tafi_stock_request_preparations as preparation
+  set updated_at = now()
+  where preparation.id = p_preparation_id;
+
+  return v_deleted_count;
+end;
+$$;
+
 create or replace function public.tafi_admin_list_stock_request_preparation_items(
   p_session_token uuid,
   p_preparation_id uuid
@@ -588,9 +630,12 @@ begin
 end;
 $$;
 
+drop function if exists public.tafi_admin_auto_prepare_stock_request(uuid, uuid);
+
 create or replace function public.tafi_admin_auto_prepare_stock_request(
   p_session_token uuid,
-  p_preparation_id uuid
+  p_preparation_id uuid,
+  p_excluded_stock_inventory_ids uuid[] default array[]::uuid[]
 )
 returns integer
 language plpgsql
@@ -609,6 +654,7 @@ declare
   v_barcode_available bigint;
   v_quantity bigint;
   v_shortages text := '';
+  v_invalid_prepared_lines text;
   v_added_lines integer := 0;
 begin
   if not exists (
@@ -660,26 +706,36 @@ begin
   order by saved.stock_no, saved.barcode
   for update of saved;
 
-  if exists (
-    select 1
-    from public.tafi_stock_request_preparation_items as item
-    left join public.tafi_admin_stock_in_scans as saved
-      on saved.barcode = item.barcode
-    left join public.tafi_stock_inventory as stock
-      on stock.id = item.stock_inventory_id
-    where item.preparation_id = p_preparation_id
-      and (
-        saved.barcode is null
-        or saved.stock_no is distinct from item.stock_no
-        or stock.stock_no is distinct from item.stock_no
-        or stock.item_description is distinct from item.item_description
-        or stock.unit_of_measure is distinct from item.unit_of_measure
-        or saved.item_description is distinct from item.item_description
-        or saved.unit_of_measure is distinct from item.unit_of_measure
-        or saved.scan_count < item.quantity
-      )
-  ) then
-    raise exception 'An already prepared barcode no longer has its full quantity available. Remove or replace that line before auto-preparing.';
+  select string_agg(
+    format(
+      'stock no. %s, barcode %s (prepared %s, available %s)',
+      item.stock_no,
+      item.barcode,
+      item.quantity,
+      coalesce(saved.scan_count, 0)
+    ),
+    '; ' order by item.stock_no, item.barcode
+  )
+  into v_invalid_prepared_lines
+  from public.tafi_stock_request_preparation_items as item
+  left join public.tafi_admin_stock_in_scans as saved
+    on saved.barcode = item.barcode
+  left join public.tafi_stock_inventory as stock
+    on stock.id = item.stock_inventory_id
+  where item.preparation_id = p_preparation_id
+    and (
+      saved.barcode is null
+      or saved.stock_no is distinct from item.stock_no
+      or stock.stock_no is distinct from item.stock_no
+      or stock.item_description is distinct from item.item_description
+      or stock.unit_of_measure is distinct from item.unit_of_measure
+      or saved.item_description is distinct from item.item_description
+      or saved.unit_of_measure is distinct from item.unit_of_measure
+      or saved.scan_count < item.quantity
+    );
+
+  if v_invalid_prepared_lines is not null then
+    raise exception 'Prepared barcode line(s) are invalid or exceed current barcode balance: %. Remove or replace the affected line(s) before auto-preparing.', v_invalid_prepared_lines;
   end if;
 
   for v_stock in
@@ -697,6 +753,12 @@ begin
              stock.item_description, stock.unit_of_measure
     order by stock.stock_no, request.stock_inventory_id
   loop
+    if v_stock.stock_inventory_id = any(
+      coalesce(p_excluded_stock_inventory_ids, array[]::uuid[])
+    ) then
+      continue;
+    end if;
+
     if v_stock.requested_quantity <> trunc(v_stock.requested_quantity) then
       raise exception 'Requested quantity for stock no. % is not a whole number.', v_stock.stock_no;
     end if;
@@ -737,6 +799,15 @@ begin
     raise exception 'Insufficient barcode inventory: %.', v_shortages;
   end if;
 
+  update public.tafi_stock_request_preparation_items as item
+  set unit_price = saved.price,
+      updated_at = now()
+  from public.tafi_admin_stock_in_scans as saved
+  where item.preparation_id = p_preparation_id
+    and item.barcode = saved.barcode
+    and saved.price is not null
+    and item.unit_price is distinct from saved.price;
+
   for v_stock in
     select request.stock_inventory_id,
            stock.stock_no,
@@ -749,6 +820,12 @@ begin
     group by request.stock_inventory_id, stock.stock_no
     order by stock.stock_no, request.stock_inventory_id
   loop
+    if v_stock.stock_inventory_id = any(
+      coalesce(p_excluded_stock_inventory_ids, array[]::uuid[])
+    ) then
+      continue;
+    end if;
+
     select coalesce(sum(item.quantity), 0)::numeric
     into v_prepared
     from public.tafi_stock_request_preparation_items as item
@@ -1130,8 +1207,9 @@ revoke all on function public.tafi_admin_start_stock_request_preparation(uuid, u
 revoke all on function public.tafi_admin_lookup_stock_request_barcode(uuid, uuid, text) from public;
 revoke all on function public.tafi_admin_save_stock_request_preparation_item(uuid, uuid, text, bigint, numeric) from public;
 revoke all on function public.tafi_admin_delete_stock_request_preparation_item(uuid, uuid, uuid) from public;
+revoke all on function public.tafi_admin_clear_stock_request_preparation_items(uuid, uuid) from public;
 revoke all on function public.tafi_admin_list_stock_request_preparation_items(uuid, uuid) from public;
-revoke all on function public.tafi_admin_auto_prepare_stock_request(uuid, uuid) from public;
+revoke all on function public.tafi_admin_auto_prepare_stock_request(uuid, uuid, uuid[]) from public;
 revoke all on function public.tafi_admin_list_stock_request_preparation_history(uuid) from public;
 revoke all on function public.tafi_admin_complete_stock_request_preparation(uuid, uuid) from public;
 revoke all on function public.tafi_admin_deliver_stock_requests(uuid, uuid[]) from public;
@@ -1142,8 +1220,9 @@ grant execute on function public.tafi_admin_start_stock_request_preparation(uuid
 grant execute on function public.tafi_admin_lookup_stock_request_barcode(uuid, uuid, text) to anon, authenticated;
 grant execute on function public.tafi_admin_save_stock_request_preparation_item(uuid, uuid, text, bigint, numeric) to anon, authenticated;
 grant execute on function public.tafi_admin_delete_stock_request_preparation_item(uuid, uuid, uuid) to anon, authenticated;
+grant execute on function public.tafi_admin_clear_stock_request_preparation_items(uuid, uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_list_stock_request_preparation_items(uuid, uuid) to anon, authenticated;
-grant execute on function public.tafi_admin_auto_prepare_stock_request(uuid, uuid) to anon, authenticated;
+grant execute on function public.tafi_admin_auto_prepare_stock_request(uuid, uuid, uuid[]) to anon, authenticated;
 grant execute on function public.tafi_admin_list_stock_request_preparation_history(uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_complete_stock_request_preparation(uuid, uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_deliver_stock_requests(uuid, uuid[]) to anon, authenticated;

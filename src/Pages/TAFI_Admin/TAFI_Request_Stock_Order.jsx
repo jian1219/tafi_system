@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, Download, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import {
+	addTafiAdminStockRequestPreparationItem,
 	autoPrepareTafiAdminStockRequest,
+	clearTafiAdminStockRequestPreparationItems,
 	completeTafiAdminStockRequestPreparation,
 	deleteTafiAdminStockRequestPreparationItem,
 	listTafiAdminStockRequestPreparationItems,
 	listTafiAdminStockRequestPreparationHistory,
 	listTafiAdminStockRequests,
+	listTafiAdminStockInventory,
 	lookupTafiAdminStockRequestBarcode,
+	removeTafiAdminStockRequestPreparationItem,
 	saveTafiAdminStockRequestPreparationItem,
-	startTafiAdminStockRequestPreparation
+	startTafiAdminStockRequestPreparation,
+	updateTafiAdminStockRequestPreparationQuantity
 } from '../../lib/supabase'
 import { downloadTafiStockRequestHoitf } from './tafiStockRequestHoitfExport'
 import { downloadTafiAdminStockRequestXlsx } from './tafiAdminStockRequestXlsxExport'
@@ -52,6 +58,7 @@ const getPreparationItemsTotalPrice = (items) => {
 }
 
 export default function TafiRequestStockOrder({ sessionToken }) {
+	const confirm = useConfirm()
 	const [requests, setRequests] = useState([])
 	const [branchFilter, setBranchFilter] = useState('')
 	const [transformBranchFilter, setTransformBranchFilter] = useState('')
@@ -64,13 +71,28 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 	const [preparationHistory, setPreparationHistory] = useState([])
 	const [isLoadingPreparationHistory, setIsLoadingPreparationHistory] = useState(true)
 	const [isLoadingPreparationItems, setIsLoadingPreparationItems] = useState(false)
+	const [isAddPreparationItemFormOpen, setIsAddPreparationItemFormOpen] = useState(false)
+	const [isLoadingAddableStockItems, setIsLoadingAddableStockItems] = useState(false)
+	const [addableStockItems, setAddableStockItems] = useState([])
+	const [addPreparationStockSearch, setAddPreparationStockSearch] = useState('')
+	const [addPreparationStockInventoryId, setAddPreparationStockInventoryId] = useState('')
+	const [addPreparationQuantity, setAddPreparationQuantity] = useState('1')
+	const [isAddingPreparationItem, setIsAddingPreparationItem] = useState(false)
 	const [preparingBatchKey, setPreparingBatchKey] = useState('')
 	const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false)
 	const [isSavingPreparedItem, setIsSavingPreparedItem] = useState(false)
+	const [editingRequestedStockInventoryId, setEditingRequestedStockInventoryId] = useState('')
+	const [requestedQuantityDraft, setRequestedQuantityDraft] = useState('')
+	const [isUpdatingRequestedQuantity, setIsUpdatingRequestedQuantity] = useState(false)
 	const [isAutoPreparing, setIsAutoPreparing] = useState(false)
+	const [isAutoPrepareDialogOpen, setIsAutoPrepareDialogOpen] = useState(false)
+	const [autoPrepareExcludedStockIds, setAutoPrepareExcludedStockIds] = useState(() => new Set())
+	const [autoPrepareSearch, setAutoPrepareSearch] = useState('')
+	const [isResettingPreparation, setIsResettingPreparation] = useState(false)
 	const [isCompletingPreparation, setIsCompletingPreparation] = useState(false)
 	const [isDownloadingHoitf, setIsDownloadingHoitf] = useState(false)
 	const [downloadingRequestBatchKey, setDownloadingRequestBatchKey] = useState('')
+	const [removingRequestedStockInventoryId, setRemovingRequestedStockInventoryId] = useState('')
 	const [removingPreparationItemId, setRemovingPreparationItemId] = useState('')
 	const [barcodeInput, setBarcodeInput] = useState('')
 	const [scannedBarcodeItem, setScannedBarcodeItem] = useState(null)
@@ -270,17 +292,52 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 				description: request.item_description,
 				unit: request.unit_of_measure,
 				requested: 0,
+				requestCount: 0,
+				buffer: 0,
 				prepared: 0
 			}
 			current.requested += Number(request.quantity_requested)
+			current.requestCount += 1
+			current.buffer += Number(request.quantity_buffer ?? 0)
 			grouped.set(request.stock_inventory_id, current)
 		})
 		preparationItems.forEach((item) => {
 			const current = grouped.get(item.stock_inventory_id)
 			if (current) current.prepared += Number(item.quantity)
 		})
-		return [...grouped.values()].sort((first, second) => first.stockNo.localeCompare(second.stockNo))
+		return [...grouped.values()]
+			.map((item) => ({
+				...item,
+				minimumRequested: item.requestCount + item.buffer
+			}))
+			.sort((first, second) => first.stockNo.localeCompare(second.stockNo))
 	}, [activePreparationRequests, preparationItems])
+	const requestedStockInventoryIds = useMemo(
+		() => new Set(activePreparationRequests.map((request) => request.stock_inventory_id)),
+		[activePreparationRequests]
+	)
+	const addablePreparationStockItems = useMemo(
+		() => {
+			const query = addPreparationStockSearch.trim().toLocaleLowerCase()
+			return addableStockItems.filter((item) => (
+				!requestedStockInventoryIds.has(item.stock_inventory_id)
+				&& (!query || `${item.stock_no} ${item.item_description} ${item.unit_of_measure} ${item.category ?? ''}`
+					.toLocaleLowerCase().includes(query))
+			))
+		},
+		[addableStockItems, addPreparationStockSearch, requestedStockInventoryIds]
+	)
+	const autoPrepareCandidates = useMemo(
+		() => requiredPreparationByStock.filter((item) => item.requested > item.prepared),
+		[requiredPreparationByStock]
+	)
+	const filteredAutoPrepareCandidates = useMemo(() => {
+		const query = autoPrepareSearch.trim().toLocaleLowerCase()
+		if (!query) return autoPrepareCandidates
+		return autoPrepareCandidates.filter((item) => (
+			`${item.stockNo} ${item.description} ${item.unit}`.toLocaleLowerCase().includes(query)
+		))
+	}, [autoPrepareCandidates, autoPrepareSearch])
 	const preparationTotals = useMemo(() => {
 		let quantity = 0
 		let totalPrice = 0
@@ -336,6 +393,10 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 	const openPreparation = (nextPreparationId) => {
 		setErrorMessage('')
 		setNotice('')
+		setIsAddPreparationItemFormOpen(false)
+		setAddPreparationStockSearch('')
+		setAddPreparationStockInventoryId('')
+		setAddPreparationQuantity('1')
 		setScannedBarcodeItem(null)
 		setBarcodeInput('')
 		setPreparationItems([])
@@ -383,9 +444,233 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		setNotice('Preparation started. Scan and record the requested quantities before delivery.')
 	}
 
+	const handleEditRequestedQuantity = (item) => {
+		if (item.prepared > 0 || scannedBarcodeItem?.stock_inventory_id === item.stockInventoryId
+			|| isLoadingPreparationItems || isUpdatingRequestedQuantity || isAutoPreparing
+			|| isSavingPreparedItem || isLookingUpBarcode || isCompletingPreparation
+			|| isResettingPreparation || removingPreparationItemId
+			|| isAddPreparationItemFormOpen || isAddingPreparationItem) return
+		setErrorMessage('')
+		setNotice('')
+		setEditingRequestedStockInventoryId(item.stockInventoryId)
+		setRequestedQuantityDraft(String(item.requested))
+	}
+
+	const handleSaveRequestedQuantity = async (event, item) => {
+		event.preventDefault()
+		if (!preparationId || item.prepared > 0
+			|| scannedBarcodeItem?.stock_inventory_id === item.stockInventoryId
+			|| isLoadingPreparationItems || isUpdatingRequestedQuantity
+			|| isAutoPreparing || isSavingPreparedItem || isLookingUpBarcode
+			|| isCompletingPreparation || isResettingPreparation || removingPreparationItemId) return
+
+		const requestedQuantity = Number(requestedQuantityDraft)
+		if (!Number.isSafeInteger(requestedQuantity)
+			|| requestedQuantity < item.minimumRequested
+			|| requestedQuantity > 99999999999) {
+			setErrorMessage(
+				`Enter a whole-number requested quantity from ${item.minimumRequested} to 99,999,999,999.`
+			)
+			return
+		}
+
+		setIsUpdatingRequestedQuantity(true)
+		setErrorMessage('')
+		setNotice('')
+		const { data, error } = await updateTafiAdminStockRequestPreparationQuantity(
+			sessionToken,
+			preparationId,
+			item.stockInventoryId,
+			requestedQuantity
+		)
+		setIsUpdatingRequestedQuantity(false)
+		if (error) {
+			setErrorMessage(error.message)
+			return
+		}
+
+		const updatedRequestRows = Array.isArray(data) ? data : []
+		if (updatedRequestRows.length !== item.requestCount) {
+			setErrorMessage('The requested quantity update could not be confirmed. Refresh the request list before continuing.')
+			return
+		}
+
+		const updatedRequestsById = new Map(
+			updatedRequestRows.map((request) => [request.request_id, request])
+		)
+		setRequests((current) => current.map((request) => {
+			const updatedRequest = updatedRequestsById.get(request.request_id)
+			return updatedRequest
+				? {
+					...request,
+					quantity_requested_base: updatedRequest.quantity_requested_base,
+					quantity_buffer: updatedRequest.quantity_buffer,
+					quantity_requested: updatedRequest.quantity_requested
+				}
+				: request
+		}))
+		setEditingRequestedStockInventoryId('')
+		setRequestedQuantityDraft('')
+		setNotice(`Requested quantity updated to ${requestedQuantity} for ${item.stockNo}.`)
+	}
+
+	const handleRemoveRequestedStock = async (item) => {
+		if (!preparationId || item.prepared > 0
+			|| scannedBarcodeItem?.stock_inventory_id === item.stockInventoryId
+			|| isLoading || isLoadingPreparationItems || isUpdatingRequestedQuantity || isAutoPreparing
+			|| isSavingPreparedItem || isLookingUpBarcode || isCompletingPreparation
+			|| isResettingPreparation || removingPreparationItemId
+			|| isAddPreparationItemFormOpen || isAddingPreparationItem) return
+
+		const accepted = await confirm({
+			title: `Remove ${item.stockNo} from requested quantities?`,
+			message: 'This removes all request rows for this stock item from the active branch request. You can only remove it before a barcode is scanned.',
+			confirmLabel: 'Remove item'
+		})
+		if (!accepted) return
+
+		setRemovingRequestedStockInventoryId(item.stockInventoryId)
+		setIsUpdatingRequestedQuantity(true)
+		setErrorMessage('')
+		setNotice('')
+		const { data, error } = await removeTafiAdminStockRequestPreparationItem(
+			sessionToken,
+			preparationId,
+			item.stockInventoryId
+		)
+		if (error) {
+			setIsUpdatingRequestedQuantity(false)
+			setRemovingRequestedStockInventoryId('')
+			setErrorMessage(error.message)
+			return
+		}
+
+		const result = Array.isArray(data) ? data[0] : null
+		const removedRequestCount = Number(result?.removed_request_count)
+		if (!Number.isInteger(removedRequestCount) || removedRequestCount < 1
+			|| typeof result?.preparation_closed !== 'boolean') {
+			await loadRequests()
+			setIsUpdatingRequestedQuantity(false)
+			setRemovingRequestedStockInventoryId('')
+			setErrorMessage('The requested item removal could not be confirmed. Refresh the request list before continuing.')
+			return
+		}
+
+		const removedRequestIds = new Set(activePreparationRequests
+			.filter((request) => request.stock_inventory_id === item.stockInventoryId)
+			.map((request) => request.request_id))
+		setRequests((current) => current.filter((request) => !removedRequestIds.has(request.request_id)))
+		if (result.preparation_closed) {
+			setPreparationId('')
+			setPreparationItems([])
+			setScannedBarcodeItem(null)
+			setIsAddPreparationItemFormOpen(false)
+			setActiveTab('requests')
+		}
+		const refreshError = await loadRequests()
+		setIsUpdatingRequestedQuantity(false)
+		setRemovingRequestedStockInventoryId('')
+		if (refreshError) {
+			setErrorMessage(`The item was removed, but the request list could not be refreshed: ${refreshError.message}`)
+		}
+		setNotice(`Removed ${item.stockNo} from requested quantities.${
+			result.preparation_closed ? ' The empty preparation was closed.' : ''
+		}`)
+	}
+
+	const handleOpenAddPreparationItemForm = async () => {
+		if (!preparationId || isAddPreparationItemFormOpen || isLoadingPreparationItems
+			|| isLoadingAddableStockItems || isAddingPreparationItem || isAutoPreparing
+			|| isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isLookingUpBarcode || isSavingPreparedItem || isCompletingPreparation
+			|| isResettingPreparation || removingPreparationItemId || scannedBarcodeItem) return
+
+		setIsAddPreparationItemFormOpen(true)
+		setIsLoadingAddableStockItems(true)
+		setAddableStockItems([])
+		setAddPreparationStockSearch('')
+		setErrorMessage('')
+		const { data, error } = await listTafiAdminStockInventory(sessionToken)
+		setIsLoadingAddableStockItems(false)
+		if (error) {
+			setErrorMessage(error.message)
+			return
+		}
+		const stockItems = Array.isArray(data) ? data : []
+		setAddableStockItems(stockItems)
+		const availableStockItems = stockItems.filter(
+			(item) => !requestedStockInventoryIds.has(item.stock_inventory_id)
+		)
+		setAddPreparationStockInventoryId(availableStockItems[0]?.stock_inventory_id ?? '')
+	}
+
+	const handleAddPreparationStockSearch = (event) => {
+		const search = event.target.value
+		const query = search.trim().toLocaleLowerCase()
+		const matchingItems = addableStockItems.filter((item) => (
+			!requestedStockInventoryIds.has(item.stock_inventory_id)
+			&& (!query || `${item.stock_no} ${item.item_description} ${item.unit_of_measure} ${item.category ?? ''}`
+				.toLocaleLowerCase().includes(query))
+		))
+		setAddPreparationStockSearch(search)
+		setAddPreparationStockInventoryId((current) => (
+			matchingItems.some((item) => item.stock_inventory_id === current)
+				? current
+				: matchingItems[0]?.stock_inventory_id ?? ''
+		))
+	}
+
+	const handleAddPreparationItem = async (event) => {
+		event.preventDefault()
+		if (!preparationId || !addPreparationStockInventoryId || isAddingPreparationItem
+			|| isLoadingPreparationItems || isLoadingAddableStockItems || isAutoPreparing
+			|| isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isLookingUpBarcode || isSavingPreparedItem || isCompletingPreparation
+			|| isResettingPreparation || removingPreparationItemId) return
+
+		const requestedQuantity = Number(addPreparationQuantity)
+		if (!Number.isSafeInteger(requestedQuantity)
+			|| requestedQuantity < 1
+			|| requestedQuantity > 99999999999) {
+			setErrorMessage('Enter a whole-number requested quantity from 1 to 99,999,999,999.')
+			return
+		}
+
+		setIsAddingPreparationItem(true)
+		setErrorMessage('')
+		setNotice('')
+		const { data, error } = await addTafiAdminStockRequestPreparationItem(
+			sessionToken,
+			preparationId,
+			addPreparationStockInventoryId,
+			requestedQuantity
+		)
+		setIsAddingPreparationItem(false)
+		if (error) {
+			setErrorMessage(error.message)
+			return
+		}
+
+		const addedRequest = Array.isArray(data) ? data[0] : null
+		if (!addedRequest?.request_id) {
+			setErrorMessage('The new request item could not be confirmed. Refresh the request list before continuing.')
+			return
+		}
+		setRequests((current) => current.some((request) => request.request_id === addedRequest.request_id)
+			? current
+			: [...current, addedRequest])
+		setIsAddPreparationItemFormOpen(false)
+		setAddPreparationStockSearch('')
+		setAddPreparationStockInventoryId('')
+		setAddPreparationQuantity('1')
+		setNotice(`Added ${addedRequest.stock_no} to the branch request and delivery preparation.`)
+	}
+
 	const handleLookupBarcode = async (event) => {
 		event.preventDefault()
-		if (!barcodeInput.trim() || !preparationId) return
+		if (!barcodeInput.trim() || !preparationId || isResettingPreparation
+			|| isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isAddPreparationItemFormOpen || isAddingPreparationItem) return
 
 		setIsLookingUpBarcode(true)
 		setErrorMessage('')
@@ -413,7 +698,9 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 
 	const handleSavePreparedItem = async (event) => {
 		event.preventDefault()
-		if (!scannedBarcodeItem || !preparationId) return
+		if (!scannedBarcodeItem || !preparationId || isResettingPreparation
+			|| isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isAddPreparationItemFormOpen || isAddingPreparationItem) return
 		if (!Number.isInteger(Number(preparedQuantity)) || Number(preparedQuantity) <= 0) {
 			setErrorMessage('Enter a whole-number quantity greater than zero.')
 			return
@@ -451,6 +738,8 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 	}
 
 	const handleRemovePreparedItem = async (item) => {
+		if (isResettingPreparation || isUpdatingRequestedQuantity
+			|| isAddPreparationItemFormOpen || isAddingPreparationItem) return
 		setRemovingPreparationItemId(item.item_id)
 		setErrorMessage('')
 		const { error } = await deleteTafiAdminStockRequestPreparationItem(
@@ -466,13 +755,77 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		setPreparationItems((current) => current.filter((entry) => entry.item_id !== item.item_id))
 	}
 
+	const handleResetPreparation = async () => {
+		if (!preparationId || !preparationItems.length || isResettingPreparation
+			|| isLoadingPreparationItems || isAutoPreparing || isSavingPreparedItem
+			|| isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isLookingUpBarcode || isCompletingPreparation || isDownloadingHoitf
+			|| removingPreparationItemId || isAddPreparationItemFormOpen || isAddingPreparationItem) return
+
+		const accepted = await confirm({
+			title: 'Clear all prepared items and start over?',
+			message: 'This removes every prepared line, including manually scanned items. Barcode inventory will not be deducted. You can scan items or run Auto-prepare again afterward.',
+			confirmLabel: 'Clear all items'
+		})
+		if (!accepted) return
+
+		setIsResettingPreparation(true)
+		setErrorMessage('')
+		setNotice('')
+		const { data, error } = await clearTafiAdminStockRequestPreparationItems(
+			sessionToken,
+			preparationId
+		)
+		if (error) {
+			setIsResettingPreparation(false)
+			setErrorMessage(error.message)
+			return
+		}
+
+		const clearedCount = Number(data)
+		if (!Number.isInteger(clearedCount) || clearedCount < 0) {
+			setIsResettingPreparation(false)
+			setErrorMessage('Supabase returned an invalid reset result. Refresh the prepared items before continuing.')
+			return
+		}
+
+		setScannedBarcodeItem(null)
+		setBarcodeInput('')
+		setPreparedQuantity('1')
+		setUnitPrice('')
+		const refreshError = await loadPreparationItems(preparationId)
+		setIsResettingPreparation(false)
+		if (refreshError) return
+		setNotice(
+			`Cleared ${clearedCount} prepared ${clearedCount === 1 ? 'item' : 'items'}. Barcode inventory was not deducted; you can start scanning or auto-prepare again.`
+		)
+	}
+
+	const openAutoPrepareDialog = () => {
+		if (!preparationId || activePreparationRequests.length === 0 || isAutoPreparing
+			|| isSavingPreparedItem || isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isCompletingPreparation || isResettingPreparation
+			|| removingPreparationItemId || isAddPreparationItemFormOpen || isAddingPreparationItem) return
+		setAutoPrepareExcludedStockIds(new Set())
+		setAutoPrepareSearch('')
+		setIsAutoPrepareDialogOpen(true)
+	}
+
 	const handleAutoPrepare = async () => {
 		if (!preparationId || activePreparationRequests.length === 0 || isAutoPreparing
-			|| isSavingPreparedItem || isCompletingPreparation || removingPreparationItemId) return
+			|| isSavingPreparedItem || isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isCompletingPreparation || isResettingPreparation
+			|| removingPreparationItemId || isAddPreparationItemFormOpen || isAddingPreparationItem) return
+		const excludedStockIds = [...autoPrepareExcludedStockIds]
+		setIsAutoPrepareDialogOpen(false)
 		setIsAutoPreparing(true)
 		setErrorMessage('')
 		setNotice('')
-		const { data, error } = await autoPrepareTafiAdminStockRequest(sessionToken, preparationId)
+		const { data, error } = await autoPrepareTafiAdminStockRequest(
+			sessionToken,
+			preparationId,
+			excludedStockIds
+		)
 		if (error) {
 			setIsAutoPreparing(false)
 			setErrorMessage(error.message)
@@ -484,13 +837,21 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		if (refreshError) return
 
 		const barcodeLines = Number(data)
+		const skippedMessage = excludedStockIds.length > 0
+			? ` Skipped ${excludedStockIds.length} requested ${excludedStockIds.length === 1 ? 'item' : 'items'} as selected; add those manually before marking delivered.`
+			: ''
+		const priceRefreshMessage = ' Existing prepared line prices were refreshed from current barcode prices where available.'
 		setNotice(barcodeLines > 0
-			? `Auto-prepared the remaining requested quantities across ${barcodeLines} barcode ${barcodeLines === 1 ? 'entry' : 'entries'}. Review the form, then click Mark Delivered to deduct barcode stock.`
-			: 'All requested quantities are already prepared. Review the form, then click Mark Delivered to deduct barcode stock.')
+			? `Auto-prepared the remaining requested quantities across ${barcodeLines} barcode ${barcodeLines === 1 ? 'entry' : 'entries'}.${priceRefreshMessage}${skippedMessage} Review the form, then click Mark Delivered to deduct barcode stock.`
+			: excludedStockIds.length > 0
+				? `No additional barcode items were added.${priceRefreshMessage}${skippedMessage}`
+				: `All requested quantities are already prepared.${priceRefreshMessage} Review the form, then click Mark Delivered to deduct barcode stock.`)
 	}
 
 	const handleCompletePreparation = async () => {
-		if (!preparationId || !isPreparationComplete) return
+		if (!preparationId || !isPreparationComplete || isResettingPreparation
+			|| isUpdatingRequestedQuantity || editingRequestedStockInventoryId
+			|| isAddPreparationItemFormOpen || isAddingPreparationItem) return
 		const deliveredRequestIds = new Set(
 			activePreparationRequests.map((request) => request.request_id)
 		)
@@ -547,8 +908,9 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 	}
 
 	const handleDownloadPreparedHoitf = async () => {
-		if (!preparationId || !isPreparationComplete || isDownloadingHoitf
-			|| isLoadingPreparationItems || isCompletingPreparation) return
+		if (!preparationId || !activePreparationRequests.length || !preparationItems.length
+			|| isDownloadingHoitf || isLoadingPreparationItems || isCompletingPreparation
+			|| isResettingPreparation) return
 
 		setIsDownloadingHoitf(true)
 		setErrorMessage('')
@@ -558,7 +920,9 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 				preparationItems,
 				activePreparationRequests[0]?.branch_name
 			)
-			setNotice(`Downloaded ${fileName}. This file is a preview; click Mark Delivered separately to deduct barcode stock.`)
+			setNotice(isPreparationComplete
+				? `Downloaded ${fileName}. This file is a preview; click Mark Delivered separately to deduct barcode stock.`
+				: `Downloaded ${fileName} as a partial preview. It includes only prepared items; unprepared requests are not included. Prepare all requested quantities before marking delivered.`)
 		} catch (downloadError) {
 			setErrorMessage(downloadError instanceof Error
 				? downloadError.message
@@ -1057,7 +1421,14 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 								<button
 									type="button"
 									className="accountant-inventory-add-toggle"
-									onClick={() => setPreparationId('')}
+									onClick={() => {
+										setEditingRequestedStockInventoryId('')
+										setRequestedQuantityDraft('')
+										setIsAddPreparationItemFormOpen(false)
+										setPreparationId('')
+									}}
+									disabled={isLoadingAddableStockItems || isAddingPreparationItem
+										|| isUpdatingRequestedQuantity}
 								>
 									Close
 								</button>
@@ -1065,20 +1436,124 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 
 							<div className="accountant-inventory-list-heading">
 								<h3>Requested quantities</h3>
-								<button
-									type="button"
-									className="accountant-inventory-submit"
-									onClick={handleAutoPrepare}
-									disabled={isAutoPreparing || isLoadingPreparationItems || isSavingPreparedItem
-										|| isLookingUpBarcode || isCompletingPreparation || Boolean(removingPreparationItemId)
-										|| !activePreparationRequests.length}
-								>
-									{isAutoPreparing ? 'Auto-preparing...' : 'Auto-prepare from barcode inventory'}
-								</button>
+								<div className="tafi-stock-preparation-header-actions">
+									<button
+										type="button"
+										className="accountant-inventory-add-toggle"
+										onClick={isAddPreparationItemFormOpen
+											? () => setIsAddPreparationItemFormOpen(false)
+											: handleOpenAddPreparationItemForm}
+										disabled={isLoadingPreparationItems || isAddingPreparationItem
+											|| isAutoPreparing || isUpdatingRequestedQuantity
+											|| Boolean(editingRequestedStockInventoryId)
+											|| isLookingUpBarcode || isSavingPreparedItem
+											|| isCompletingPreparation || isResettingPreparation
+											|| Boolean(removingPreparationItemId) || Boolean(scannedBarcodeItem)}
+									>
+										<Plus size={16} aria-hidden="true" />
+										{isAddPreparationItemFormOpen ? 'Cancel' : 'Add item'}
+									</button>
+									<button
+										type="button"
+										className="accountant-inventory-submit"
+										onClick={openAutoPrepareDialog}
+										disabled={isAutoPreparing || isLoadingPreparationItems || isSavingPreparedItem
+											|| isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)
+											|| isLookingUpBarcode || isCompletingPreparation || isResettingPreparation
+											|| Boolean(removingPreparationItemId) || isAddPreparationItemFormOpen
+											|| !activePreparationRequests.length}
+									>
+										{isAutoPreparing ? 'Auto-preparing...' : 'Auto-prepare from barcode inventory'}
+									</button>
+								</div>
 							</div>
 							<p className="accountant-inventory-field-note">
 								Automatically fill the remaining requested quantities using available barcode stock and its saved unit prices. This does not deduct stock until you click Mark Delivered.
 							</p>
+							<p className="accountant-inventory-field-note">
+								Requested quantities can be edited before a barcode is scanned for that item. After scanning, the quantity is locked.
+							</p>
+							{isAddPreparationItemFormOpen && (
+								<div className="tafi-stock-preparation-add-item">
+									<h4>Add an item to this branch request</h4>
+									<p className="accountant-inventory-field-note">
+										The new item will be included in this preparation and its delivery records.
+									</p>
+									{isLoadingAddableStockItems ? (
+										<p className="accountant-inventory-empty" role="status">Loading TAFI stock items...</p>
+									) : addableStockItems.length ? (
+										<>
+											<label className="tafi-stock-preparation-item-search">
+												<span>Search stock items</span>
+												<input
+													type="search"
+													value={addPreparationStockSearch}
+													onChange={handleAddPreparationStockSearch}
+													placeholder="Stock no., description, unit, or category"
+													disabled={isAddingPreparationItem}
+												/>
+											</label>
+											{addablePreparationStockItems.length ? (
+												<form
+													className="accountant-inventory-form tafi-stock-preparation-item-form"
+													onSubmit={handleAddPreparationItem}
+												>
+													<label>
+														<span>Stock item</span>
+														<select
+															value={addPreparationStockInventoryId}
+															onChange={(event) => setAddPreparationStockInventoryId(event.target.value)}
+															disabled={isAddingPreparationItem}
+															required
+														>
+															{addablePreparationStockItems.map((item) => (
+																<option
+																	key={item.stock_inventory_id}
+																	value={item.stock_inventory_id}
+																>
+																	{item.stock_no} · {item.item_description} · Available: {item.available}
+																</option>
+															))}
+														</select>
+													</label>
+													<label>
+														<span>Requested quantity</span>
+														<input
+															type="number"
+															min="1"
+															max="99999999999"
+															step="1"
+															value={addPreparationQuantity}
+															onChange={(event) => setAddPreparationQuantity(event.target.value)}
+															disabled={isAddingPreparationItem}
+															required
+														/>
+													</label>
+													<button
+														type="submit"
+														className="accountant-inventory-submit"
+														disabled={isAddingPreparationItem || !addPreparationStockInventoryId}
+													>
+														{isAddingPreparationItem ? 'Adding item...' : 'Add to request'}
+													</button>
+												</form>
+											) : (
+												<p className="accountant-inventory-empty">
+													{addPreparationStockSearch.trim()
+														? 'No stock items match your search.'
+														: 'All TAFI stock items are already in this preparation.'}
+												</p>
+											)}
+										</>
+									) : (
+										<p className="accountant-inventory-empty">
+											{addableStockItems.length
+												? 'All TAFI stock items are already in this preparation.'
+												: 'No TAFI stock items are available to add.'}
+										</p>
+									)}
+								</div>
+							)}
 							<div className="accountant-inventory-table-wrap">
 								<table className="accountant-inventory-table">
 									<thead>
@@ -1092,16 +1567,117 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 										</tr>
 									</thead>
 									<tbody>
-										{requiredPreparationByStock.map((item) => (
-											<tr key={item.stockInventoryId}>
+										{requiredPreparationByStock.map((item) => {
+											const canEditRequestedQuantity = item.prepared === 0
+												&& scannedBarcodeItem?.stock_inventory_id !== item.stockInventoryId
+												&& !isLoadingPreparationItems
+												&& !isLoading
+												&& !isUpdatingRequestedQuantity
+												&& (!editingRequestedStockInventoryId
+													|| editingRequestedStockInventoryId === item.stockInventoryId)
+												&& !isAutoPreparing
+												&& !isSavingPreparedItem
+												&& !isLookingUpBarcode
+												&& !isCompletingPreparation
+												&& !isResettingPreparation
+												&& !removingPreparationItemId
+												&& !isAddPreparationItemFormOpen
+												&& !isAddingPreparationItem
+											return (
+											<tr
+												key={item.stockInventoryId}
+												className={canEditRequestedQuantity
+													? 'tafi-stock-preparation-row-editable'
+													: undefined}
+											>
 												<td>{item.stockNo}</td>
 												<td>{item.description}</td>
 												<td>{item.unit}</td>
-												<td>{item.requested}</td>
+												<td>
+													{editingRequestedStockInventoryId === item.stockInventoryId ? (
+														<form
+															className="tafi-stock-preparation-quantity-editor"
+															onSubmit={(event) => handleSaveRequestedQuantity(event, item)}
+														>
+															<input
+																type="number"
+																min={item.minimumRequested}
+																max="99999999999"
+																step="1"
+																value={requestedQuantityDraft}
+																onChange={(event) => setRequestedQuantityDraft(event.target.value)}
+																aria-label={`Requested quantity for ${item.stockNo}`}
+																disabled={isUpdatingRequestedQuantity}
+																autoFocus
+																required
+															/>
+															<button
+																type="submit"
+																className="tafi-barcode-price-action"
+																aria-label={`Save requested quantity for ${item.stockNo}`}
+																title="Save requested quantity"
+																disabled={isUpdatingRequestedQuantity}
+															>
+																<Check size={16} aria-hidden="true" />
+															</button>
+															<button
+																type="button"
+																className="tafi-barcode-price-action"
+																aria-label={`Cancel requested quantity edit for ${item.stockNo}`}
+																title="Cancel"
+																onClick={() => {
+																	setEditingRequestedStockInventoryId('')
+																	setRequestedQuantityDraft('')
+																}}
+																disabled={isUpdatingRequestedQuantity}
+															>
+																<X size={16} aria-hidden="true" />
+															</button>
+														</form>
+													) : (
+														<div className="tafi-stock-preparation-quantity-display">
+															<span>{item.requested}</span>
+															{canEditRequestedQuantity && (
+																<span className="tafi-stock-preparation-editable-badge">Editable</span>
+															)}
+															<button
+																type="button"
+																className="tafi-barcode-price-action"
+																aria-label={`Edit requested quantity for ${item.stockNo}`}
+																title={item.prepared > 0
+																	? 'Cannot edit after this item has been scanned.'
+																	: scannedBarcodeItem?.stock_inventory_id === item.stockInventoryId
+																		? 'Finish or clear the scanned item before editing.'
+																		: 'Edit requested quantity'}
+																onClick={() => handleEditRequestedQuantity(item)}
+																disabled={!canEditRequestedQuantity}
+															>
+																<Pencil size={15} aria-hidden="true" />
+															</button>
+															<button
+																type="button"
+																className="tafi-barcode-price-action"
+																aria-label={`Remove ${item.stockNo} from requested quantities`}
+																title={removingRequestedStockInventoryId === item.stockInventoryId
+																	? 'Removing requested item...'
+																	: item.prepared > 0
+																		? 'Cannot remove after a barcode is scanned.'
+																		: scannedBarcodeItem?.stock_inventory_id === item.stockInventoryId
+																			? 'Finish or clear the scanned item before removing it.'
+																			: 'Remove from requested quantities'}
+																onClick={() => handleRemoveRequestedStock(item)}
+																disabled={!canEditRequestedQuantity}
+															>
+																<Trash2 size={15} aria-hidden="true" />
+															</button>
+														</div>
+													)}
+												</td>
 												<td>{item.prepared}</td>
 												<td>{item.requested - item.prepared}</td>
 											</tr>
-										))}
+											)
+										})}
 									</tbody>
 								</table>
 							</div>
@@ -1120,13 +1696,19 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 										value={barcodeInput}
 										onChange={(event) => setBarcodeInput(event.target.value)}
 										placeholder="Scan barcode and press Enter"
-										disabled={isLookingUpBarcode || isSavingPreparedItem || isAutoPreparing || isCompletingPreparation}
+										disabled={isLookingUpBarcode || isSavingPreparedItem || isAutoPreparing
+											|| isCompletingPreparation || isResettingPreparation
+											|| isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)
+											|| isAddPreparationItemFormOpen || isAddingPreparationItem}
 									/>
 								</label>
 								<button
 									type="submit"
 									className="accountant-inventory-add-toggle"
-									disabled={!barcodeInput.trim() || isLookingUpBarcode || isAutoPreparing}
+									disabled={!barcodeInput.trim() || isLookingUpBarcode || isAutoPreparing
+										|| isResettingPreparation || isUpdatingRequestedQuantity
+										|| Boolean(editingRequestedStockInventoryId)
+										|| isAddPreparationItemFormOpen || isAddingPreparationItem}
 								>
 									{isLookingUpBarcode ? 'Looking up...' : 'Find item'}
 								</button>
@@ -1150,6 +1732,7 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 												step="1"
 												value={preparedQuantity}
 												onChange={(event) => setPreparedQuantity(event.target.value)}
+												disabled={isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)}
 												required
 											/>
 										</label>
@@ -1162,12 +1745,15 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 												value={unitPrice}
 												onChange={(event) => setUnitPrice(event.target.value)}
 												placeholder="Optional"
+												disabled={isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)}
 											/>
 										</label>
 										<button
 											type="submit"
 											className="accountant-inventory-submit"
-											disabled={isSavingPreparedItem || isAutoPreparing}
+											disabled={isSavingPreparedItem || isAutoPreparing || isResettingPreparation
+												|| isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)
+												|| isAddPreparationItemFormOpen || isAddingPreparationItem}
 										>
 											{isSavingPreparedItem ? 'Adding item...' : 'Add to preparation'}
 										</button>
@@ -1210,7 +1796,10 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 															type="button"
 															className="accountant-inventory-add-toggle"
 															onClick={() => handleRemovePreparedItem(item)}
-															disabled={Boolean(removingPreparationItemId) || isAutoPreparing || isCompletingPreparation}
+															disabled={Boolean(removingPreparationItemId) || isAutoPreparing
+																|| isCompletingPreparation || isResettingPreparation
+																|| isUpdatingRequestedQuantity
+																|| isAddPreparationItemFormOpen || isAddingPreparationItem}
 															aria-label={`Remove prepared barcode ${item.barcode}`}
 														>
 															<Trash2 size={16} aria-hidden="true" />
@@ -1243,23 +1832,39 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 									type="button"
 									className="accountant-inventory-add-toggle"
 									onClick={handleDownloadPreparedHoitf}
-									disabled={!isPreparationComplete || isDownloadingHoitf
-										|| isCompletingPreparation || isLoadingPreparationItems}
+									disabled={!activePreparationRequests.length || !preparationItems.length || isDownloadingHoitf
+										|| isCompletingPreparation || isLoadingPreparationItems || isResettingPreparation}
 								>
 									{isDownloadingHoitf ? 'Preparing HOITF XLSX...' : 'Download HOITF XLSX'}
+								</button>
+								<button
+									type="button"
+									className="accountant-inventory-add-toggle"
+									onClick={handleResetPreparation}
+									disabled={!preparationItems.length || isResettingPreparation || isLoadingPreparationItems
+										|| isAutoPreparing || isSavingPreparedItem || isLookingUpBarcode
+										|| isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)
+										|| isCompletingPreparation || isDownloadingHoitf || Boolean(removingPreparationItemId)
+										|| isAddPreparationItemFormOpen || isAddingPreparationItem}
+								>
+									<Trash2 size={16} aria-hidden="true" />
+									{isResettingPreparation ? 'Clearing prepared items...' : 'Clear all and start over'}
 								</button>
 								{isPreparationComplete ? (
 									<button
 										type="button"
 										className="accountant-inventory-submit"
 										onClick={handleCompletePreparation}
-										disabled={isCompletingPreparation || isLoadingPreparationItems || isDownloadingHoitf}
+										disabled={isCompletingPreparation || isLoadingPreparationItems
+											|| isDownloadingHoitf || isResettingPreparation
+											|| isUpdatingRequestedQuantity || Boolean(editingRequestedStockInventoryId)
+											|| isAddPreparationItemFormOpen || isAddingPreparationItem}
 									>
 										{isCompletingPreparation ? 'Marking delivered...' : 'Mark Delivered'}
 									</button>
 								) : (
 									<p className="accountant-inventory-empty">
-										Complete every requested quantity to download the HOITF XLSX or enable Mark Delivered.
+										Download is available as a partial preview once at least one item is prepared. Complete every requested quantity to enable Mark Delivered.
 									</p>
 								)}
 							</div>
@@ -1271,6 +1876,90 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 					</p>
 				)}
 			</div>
+			{isAutoPrepareDialogOpen && (
+				<div className="tafi-stock-auto-prepare-backdrop">
+					<div
+						className="tafi-stock-auto-prepare-dialog"
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby="tafi-stock-auto-prepare-title"
+					>
+						<div className="accountant-inventory-list-heading">
+							<div>
+								<h3 id="tafi-stock-auto-prepare-title">
+									{autoPrepareCandidates.length ? 'Choose items to skip' : 'Refresh prepared prices'}
+								</h3>
+								<p>
+									{autoPrepareCandidates.length
+										? 'Checked items will not be added by Auto-prepare.'
+										: 'All requested quantities are prepared. Run Auto-prepare to refresh existing line prices from current barcode prices.'}
+								</p>
+							</div>
+						</div>
+						<p className="tafi-stock-auto-prepare-note">
+							{autoPrepareCandidates.length
+								? 'Skipped items remain unprepared. You can scan them manually later, and all requested quantities must be prepared before you can mark the request delivered.'
+								: 'Prices are refreshed only when the barcode inventory has a saved price; existing prices are kept if the barcode price is blank.'}
+						</p>
+						{autoPrepareCandidates.length > 0 && (
+							<>
+								<label className="tafi-stock-auto-prepare-search">
+									<span>Search requested items</span>
+									<input
+										type="search"
+										value={autoPrepareSearch}
+										onChange={(event) => setAutoPrepareSearch(event.target.value)}
+										placeholder="Search stock no., description, or unit"
+									/>
+								</label>
+								<div className="tafi-stock-auto-prepare-list">
+									{filteredAutoPrepareCandidates.length ? filteredAutoPrepareCandidates.map((item) => (
+										<label className="tafi-stock-auto-prepare-item" key={item.stockInventoryId}>
+											<input
+												type="checkbox"
+												checked={autoPrepareExcludedStockIds.has(item.stockInventoryId)}
+												onChange={() => setAutoPrepareExcludedStockIds((current) => {
+													const next = new Set(current)
+													if (next.has(item.stockInventoryId)) {
+														next.delete(item.stockInventoryId)
+													} else {
+														next.add(item.stockInventoryId)
+													}
+													return next
+												})}
+											/>
+											<span>
+												<strong>{item.stockNo}</strong>
+												{' · '}{item.description}
+												<small>{item.requested - item.prepared} remaining · {item.unit}</small>
+											</span>
+										</label>
+									)) : (
+										<p className="accountant-inventory-empty">No requested items match that search.</p>
+									)}
+								</div>
+							</>
+						)}
+						<div className="tafi-stock-auto-prepare-actions">
+							<button
+								type="button"
+								className="accountant-inventory-add-toggle"
+								onClick={() => setIsAutoPrepareDialogOpen(false)}
+							>
+								Cancel
+							</button>
+							<button
+								type="button"
+								className="accountant-inventory-submit"
+								onClick={handleAutoPrepare}
+								disabled={!autoPrepareCandidates.length && !preparationItems.length}
+							>
+								{autoPrepareCandidates.length ? 'Auto-prepare remaining items' : 'Refresh prepared prices'}
+							</button>
+						</div>
+					</div>
+				</div>
+			)}
 		</section>
 	)
 }

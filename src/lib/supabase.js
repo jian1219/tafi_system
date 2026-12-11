@@ -889,6 +889,70 @@ export async function startTafiAdminStockRequestPreparation(sessionToken, reques
   }
 }
 
+export async function updateTafiAdminStockRequestPreparationQuantity(
+  sessionToken,
+  preparationId,
+  stockInventoryId,
+  requestedQuantity
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_update_stock_request_preparation_quantity', {
+      p_session_token: sessionToken,
+      p_preparation_id: preparationId,
+      p_stock_inventory_id: stockInventoryId,
+      p_requested_quantity: requestedQuantity
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the requested stock quantity.')
+    }
+  }
+}
+
+export async function addTafiAdminStockRequestPreparationItem(
+  sessionToken,
+  preparationId,
+  stockInventoryId,
+  requestedQuantity
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_add_stock_request_preparation_item', {
+      p_session_token: sessionToken,
+      p_preparation_id: preparationId,
+      p_stock_inventory_id: stockInventoryId,
+      p_quantity_requested: requestedQuantity
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to add the stock request item.')
+    }
+  }
+}
+
+export async function removeTafiAdminStockRequestPreparationItem(
+  sessionToken,
+  preparationId,
+  stockInventoryId
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_remove_stock_request_preparation_item', {
+      p_session_token: sessionToken,
+      p_preparation_id: preparationId,
+      p_stock_inventory_id: stockInventoryId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to remove the requested stock item.')
+    }
+  }
+}
+
 export async function lookupTafiAdminStockRequestBarcode(sessionToken, preparationId, barcode) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -949,6 +1013,21 @@ export async function deleteTafiAdminStockRequestPreparationItem(
   }
 }
 
+export async function clearTafiAdminStockRequestPreparationItems(sessionToken, preparationId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_clear_stock_request_preparation_items', {
+      p_session_token: sessionToken,
+      p_preparation_id: preparationId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to reset the stock request preparation.')
+    }
+  }
+}
+
 export async function listTafiAdminStockRequestPreparationItems(sessionToken, preparationId) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -993,12 +1072,17 @@ export async function completeTafiAdminStockRequestPreparation(sessionToken, pre
   }
 }
 
-export async function autoPrepareTafiAdminStockRequest(sessionToken, preparationId) {
+export async function autoPrepareTafiAdminStockRequest(
+  sessionToken,
+  preparationId,
+  excludedStockInventoryIds = []
+) {
   try {
     const supabaseClient = await getSupabaseClient()
     return await supabaseClient.rpc('tafi_admin_auto_prepare_stock_request', {
       p_session_token: sessionToken,
-      p_preparation_id: preparationId
+      p_preparation_id: preparationId,
+      p_excluded_stock_inventory_ids: excludedStockInventoryIds
     })
   } catch (error) {
     return {
