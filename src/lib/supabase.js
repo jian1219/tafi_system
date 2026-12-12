@@ -68,6 +68,90 @@ export async function listTafiAdminBranches(sessionToken) {
   }
 }
 
+export async function listTafiAdminFaceEnrollmentEmployees(sessionToken, branchId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_face_enrollment_employees', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employees for face enrollment.')
+    }
+  }
+}
+
+export async function listTafiAdminFaceEnrollments(sessionToken, branchId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_face_enrollments', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load face enrollments.')
+    }
+  }
+}
+
+export async function listTafiAdminFacialAttendanceProgress(sessionToken, branchId, attendanceDate) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_get_facial_attendance_progress', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_attendance_date: attendanceDate
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load facial attendance progress.')
+    }
+  }
+}
+
+export async function createTafiAdminFacialEnrollmentRequest(
+  sessionToken,
+  branchId,
+  employeeCode,
+  consent
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_create_facial_enrollment_request', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_employee_code: employeeCode,
+      p_consent: consent
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to request tablet face enrollment.')
+    }
+  }
+}
+
+export async function deleteTafiAdminFaceTemplate(sessionToken, branchId, employeeCode) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_delete_face_template', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_employee_code: employeeCode
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to remove the face enrollment.')
+    }
+  }
+}
+
 async function callTafiAdminBranchSalesRpc(rpcName, sessionToken, branchId, parameters, fallbackMessage) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -537,13 +621,29 @@ export async function setTafiAdminBranchDailyInventoryAccess(
 export async function listTafiAdminInventoryInformation(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()
-    return await supabaseClient.rpc('tafi_admin_list_inventory_information', {
+    return await supabaseClient.rpc('tafi_admin_list_inventory_information_with_visibility', {
       p_session_token: sessionToken
     })
   } catch (error) {
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to load inventory information.')
+    }
+  }
+}
+
+export async function setTafiAdminInventoryBranchVisibility(sessionToken, inventoryId, isVisible) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_set_inventory_branch_visibility', {
+      p_session_token: sessionToken,
+      p_inventory_id: inventoryId,
+      p_is_visible_to_branches: isVisible
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update branch visibility.')
     }
   }
 }
@@ -650,13 +750,49 @@ export async function listTafiAdminManualStockInventoryHistory(sessionToken) {
 export async function listTafiAdminBranchInventory(sessionToken) {
   try {
     const supabaseClient = await getSupabaseClient()
-    return await supabaseClient.rpc('tafi_admin_list_branch_inventory', {
+    return await supabaseClient.rpc('tafi_admin_list_branch_inventory_with_reorder_level', {
       p_session_token: sessionToken
     })
   } catch (error) {
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to load branch inventory stock.')
+    }
+  }
+}
+
+export async function updateTafiAdminBranchInventoryReorderLevel(
+  sessionToken,
+  branchInventoryId,
+  reorderLevel
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_update_branch_inventory_re_order_level', {
+      p_session_token: sessionToken,
+      p_branch_inventory_id: branchInventoryId,
+      p_re_order_level: reorderLevel
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the branch re-order level.')
+    }
+  }
+}
+
+export async function setTafiAdminBranchInventoryAvailable(sessionToken, branchInventoryId, available) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_set_branch_inventory_available', {
+      p_session_token: sessionToken,
+      p_branch_inventory_id: branchInventoryId,
+      p_available: available
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update branch inventory availability.')
     }
   }
 }
@@ -1070,6 +1206,65 @@ export async function listTafiAdminStockRequestPreparationHistory(sessionToken) 
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to load Inventory Transform Form history.')
+    }
+  }
+}
+
+export async function getTafiAdminNextHoitfNumber(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_get_next_hoitf_number', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load the next HOITF No.')
+    }
+  }
+}
+
+export async function setTafiAdminNextHoitfNumber(sessionToken, year, sequence) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_set_next_hoitf_number', {
+      p_session_token: sessionToken,
+      p_hoitf_year: year,
+      p_hoitf_sequence: sequence
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to set the next HOITF No.')
+    }
+  }
+}
+
+export async function getOrAssignTafiAdminHoitfNumber(sessionToken, preparationId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_get_or_assign_hoitf_number', {
+      p_session_token: sessionToken,
+      p_preparation_id: preparationId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load or assign the HOITF No.')
+    }
+  }
+}
+
+export async function listTafiAdminHoitfNumbers(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_hoitf_numbers', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load HOITF No. history.')
     }
   }
 }
@@ -5936,6 +6131,41 @@ export async function createBranchOtherDeduction(sessionToken, deduction) {
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to save the other deduction.')
+    }
+  }
+}
+
+export async function updateBranchOtherDeduction(sessionToken, deductionId, deduction) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_update_other_deduction', {
+      p_session_token: sessionToken,
+      p_deduction_id: deductionId,
+      p_employee_code: deduction.employeeCode,
+      p_period_start: deduction.periodStart,
+      p_period_end: deduction.periodEnd,
+      p_description: deduction.description,
+      p_amount: deduction.amount
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the other deduction.')
+    }
+  }
+}
+
+export async function deleteBranchOtherDeduction(sessionToken, deductionId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_delete_other_deduction', {
+      p_session_token: sessionToken,
+      p_deduction_id: deductionId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the other deduction.')
     }
   }
 }

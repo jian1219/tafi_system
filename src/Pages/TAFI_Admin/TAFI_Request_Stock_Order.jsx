@@ -7,13 +7,17 @@ import {
 	clearTafiAdminStockRequestPreparationItems,
 	completeTafiAdminStockRequestPreparation,
 	deleteTafiAdminStockRequestPreparationItem,
+	getOrAssignTafiAdminHoitfNumber,
+	getTafiAdminNextHoitfNumber,
 	listTafiAdminStockRequestPreparationItems,
 	listTafiAdminStockRequestPreparationHistory,
+	listTafiAdminHoitfNumbers,
 	listTafiAdminStockRequests,
 	listTafiAdminStockInventory,
 	lookupTafiAdminStockRequestBarcode,
 	removeTafiAdminStockRequestPreparationItem,
 	saveTafiAdminStockRequestPreparationItem,
+	setTafiAdminNextHoitfNumber,
 	startTafiAdminStockRequestPreparation,
 	updateTafiAdminStockRequestPreparationQuantity
 } from '../../lib/supabase'
@@ -68,7 +72,16 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 	const [isLoading, setIsLoading] = useState(true)
 	const [preparationId, setPreparationId] = useState('')
 	const [preparationItems, setPreparationItems] = useState([])
+	const [preparationHoitfNumber, setPreparationHoitfNumber] = useState('')
 	const [preparationHistory, setPreparationHistory] = useState([])
+	const [hoitfNumberRows, setHoitfNumberRows] = useState([])
+	const [nextHoitfNumber, setNextHoitfNumber] = useState('')
+	const [hoitfNumberError, setHoitfNumberError] = useState('')
+	const [isLoadingHoitfNumbers, setIsLoadingHoitfNumbers] = useState(true)
+	const [isHoitfNumberFormOpen, setIsHoitfNumberFormOpen] = useState(false)
+	const [nextHoitfNumberDraft, setNextHoitfNumberDraft] = useState('')
+	const [isSavingHoitfNumber, setIsSavingHoitfNumber] = useState(false)
+	const [downloadingHoitfRecordId, setDownloadingHoitfRecordId] = useState('')
 	const [isLoadingPreparationHistory, setIsLoadingPreparationHistory] = useState(true)
 	const [isLoadingPreparationItems, setIsLoadingPreparationItems] = useState(false)
 	const [isAddPreparationItemFormOpen, setIsAddPreparationItemFormOpen] = useState(false)
@@ -140,6 +153,32 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		}
 
 		load()
+		return () => {
+			isCurrent = false
+		}
+	}, [sessionToken])
+
+	useEffect(() => {
+		let isCurrent = true
+
+		const loadHoitfNumbers = async () => {
+			const [nextNumberResult, recordsResult] = await Promise.all([
+				getTafiAdminNextHoitfNumber(sessionToken),
+				listTafiAdminHoitfNumbers(sessionToken)
+			])
+			if (!isCurrent) return
+			setIsLoadingHoitfNumbers(false)
+			const errors = [nextNumberResult.error, recordsResult.error].filter(Boolean)
+			setHoitfNumberError(errors.map((error) => error.message).join(' '))
+			if (!nextNumberResult.error) {
+				setNextHoitfNumber(nextNumberResult.data ?? '')
+			}
+			if (!recordsResult.error) {
+				setHoitfNumberRows(recordsResult.data ?? [])
+			}
+		}
+
+		loadHoitfNumbers()
 		return () => {
 			isCurrent = false
 		}
@@ -262,6 +301,32 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 			.sort(([firstDate], [secondDate]) => secondDate.localeCompare(firstDate))
 			.map(([dateKey, items]) => ({ dateKey, items }))
 	}, [filteredPreparationHistory])
+	const hoitfRecords = useMemo(() => {
+		const records = new Map()
+		hoitfNumberRows.forEach((item) => {
+			let record = records.get(item.preparation_id)
+			if (!record) {
+				record = {
+					preparationId: item.preparation_id,
+					hoitfNumber: item.hoitf_number,
+					branchName: item.branch_name,
+					requestDate: item.request_date,
+					status: item.status,
+					assignedAt: item.assigned_at,
+					items: []
+				}
+				records.set(item.preparation_id, record)
+			}
+			if (item.stock_no !== null && item.stock_no !== undefined) {
+				record.items.push(item)
+			}
+		})
+		const activeRecord = records.get(preparationId)
+		if (activeRecord) activeRecord.items = preparationItems
+		return [...records.values()].sort(
+			(first, second) => new Date(first.assignedAt).getTime() - new Date(second.assignedAt).getTime()
+		)
+	}, [hoitfNumberRows, preparationId, preparationItems])
 	const pendingDeliveryDates = useMemo(() => {
 		const groups = new Map()
 		pendingDeliveryBatches.forEach((batch) => {
@@ -390,6 +455,70 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		return null
 	}, [sessionToken])
 
+	const refreshHoitfNumbering = useCallback(async () => {
+		const [nextNumberResult, recordsResult] = await Promise.all([
+			getTafiAdminNextHoitfNumber(sessionToken),
+			listTafiAdminHoitfNumbers(sessionToken)
+		])
+		const errors = [nextNumberResult.error, recordsResult.error].filter(Boolean)
+		setHoitfNumberError(errors.map((error) => error.message).join(' '))
+		if (!nextNumberResult.error) setNextHoitfNumber(nextNumberResult.data ?? '')
+		if (!recordsResult.error) setHoitfNumberRows(recordsResult.data ?? [])
+		return errors[0] ?? null
+	}, [sessionToken])
+
+	const ensurePreparationHoitfNumber = async (nextPreparationId) => {
+		const { data, error } = await getOrAssignTafiAdminHoitfNumber(
+			sessionToken,
+			nextPreparationId
+		)
+		if (error) {
+			setHoitfNumberError(error.message)
+			return null
+		}
+		if (typeof data !== 'string' || !data.trim()) {
+			setHoitfNumberError('The HOITF No. was not returned. Refresh the Inventory Transfer Form to verify it.')
+			return null
+		}
+		setPreparationHoitfNumber(data)
+		setHoitfNumberError('')
+		void refreshHoitfNumbering()
+		return data
+	}
+
+	const handleSetNextHoitfNumber = async (event) => {
+		event.preventDefault()
+		setHoitfNumberError('')
+		setNotice('')
+
+		const match = nextHoitfNumberDraft.trim().match(/^(\d{4})-(\d+)$/)
+		const year = match ? Number(match[1]) : NaN
+		const sequence = match ? Number(match[2]) : NaN
+		if (!Number.isSafeInteger(year) || year < 1000 || year > 9999
+			|| !Number.isSafeInteger(sequence) || sequence < 1) {
+			setHoitfNumberError('Enter the next HOITF No. in the format YYYY-number, such as 2026-40.')
+			return
+		}
+
+		setIsSavingHoitfNumber(true)
+		const { data, error } = await setTafiAdminNextHoitfNumber(sessionToken, year, sequence)
+		setIsSavingHoitfNumber(false)
+		if (error) {
+			setHoitfNumberError(error.message)
+			return
+		}
+		if (typeof data !== 'string' || !data.trim()) {
+			setHoitfNumberError('The next HOITF No. was not confirmed after saving.')
+			return
+		}
+
+		setNextHoitfNumber(data)
+		setNextHoitfNumberDraft('')
+		setIsHoitfNumberFormOpen(false)
+		setNotice(`The next HOITF No. is set to ${data}.`)
+		await refreshHoitfNumbering()
+	}
+
 	const openPreparation = (nextPreparationId) => {
 		setErrorMessage('')
 		setNotice('')
@@ -400,9 +529,11 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		setScannedBarcodeItem(null)
 		setBarcodeInput('')
 		setPreparationItems([])
+		setPreparationHoitfNumber('')
 		setPreparationId(nextPreparationId)
 		setActiveTab('transform')
 		loadPreparationItems(nextPreparationId)
+		void ensurePreparationHoitfNumber(nextPreparationId)
 	}
 
 	const handleStartPreparation = async (batch) => {
@@ -423,6 +554,10 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 			setErrorMessage('Preparation started without returning an ID. Refresh the request list before continuing.')
 			return
 		}
+		const { data: hoitfNumber, error: hoitfNumberError } = await getOrAssignTafiAdminHoitfNumber(
+			sessionToken,
+			nextPreparationId
+		)
 		const requestIdSet = new Set(requestIds)
 		setRequests((current) => current.map((request) => requestIdSet.has(request.request_id)
 			? {
@@ -432,13 +567,20 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 			}
 			: request))
 		setPreparationId(nextPreparationId)
+		setPreparationHoitfNumber(typeof hoitfNumber === 'string' ? hoitfNumber : '')
 		setPreparationItems([])
 		setActiveTab('transform')
 		const refreshError = await loadRequests()
 		await loadPreparationItems(nextPreparationId)
+		await refreshHoitfNumbering()
 		setPreparingBatchKey('')
 		if (refreshError) {
 			setNotice('Preparation started, but the request list could not be refreshed.')
+			return
+		}
+		if (hoitfNumberError || !hoitfNumber) {
+			setHoitfNumberError(hoitfNumberError?.message
+				?? 'Preparation started, but the HOITF No. was not returned. Refresh to verify it.')
 			return
 		}
 		setNotice('Preparation started. Scan and record the requested quantities before delivery.')
@@ -562,12 +704,14 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		setRequests((current) => current.filter((request) => !removedRequestIds.has(request.request_id)))
 		if (result.preparation_closed) {
 			setPreparationId('')
+			setPreparationHoitfNumber('')
 			setPreparationItems([])
 			setScannedBarcodeItem(null)
 			setIsAddPreparationItemFormOpen(false)
 			setActiveTab('requests')
 		}
 		const refreshError = await loadRequests()
+		if (result.preparation_closed) await refreshHoitfNumbering()
 		setIsUpdatingRequestedQuantity(false)
 		setRemovingRequestedStockInventoryId('')
 		if (refreshError) {
@@ -858,6 +1002,11 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		setIsCompletingPreparation(true)
 		setErrorMessage('')
 		setNotice('')
+		const hoitfNumber = await ensurePreparationHoitfNumber(preparationId)
+		if (!hoitfNumber) {
+			setIsCompletingPreparation(false)
+			return
+		}
 		const { error } = await completeTafiAdminStockRequestPreparation(
 			sessionToken,
 			preparationId
@@ -873,7 +1022,8 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		try {
 			hoitfFileName = await downloadTafiStockRequestHoitf(
 				preparationItems,
-				activePreparationRequests[0]?.branch_name
+				activePreparationRequests[0]?.branch_name,
+				hoitfNumber
 			)
 		} catch (downloadError) {
 			hoitfDownloadError = downloadError instanceof Error
@@ -883,6 +1033,7 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 
 		setIsCompletingPreparation(false)
 		setPreparationId('')
+		setPreparationHoitfNumber('')
 		setPreparationItems([])
 		setRequests((current) => current.map((request) => deliveredRequestIds.has(request.request_id)
 			? {
@@ -893,10 +1044,12 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 			: request))
 		const refreshError = await loadRequests()
 		const historyError = await loadPreparationHistory()
+		const hoitfRefreshError = await refreshHoitfNumbering()
 		setActiveTab('deliver')
 		const followUpErrors = [
 			refreshError && `The request list could not be refreshed: ${refreshError.message}`,
 			historyError && `The transform history could not be refreshed: ${historyError.message}`,
+			hoitfRefreshError && `The HOITF number list could not be refreshed: ${hoitfRefreshError.message}`,
 			hoitfDownloadError && `The HOITF workbook could not be downloaded: ${hoitfDownloadError}`
 		].filter(Boolean)
 		setErrorMessage(followUpErrors.join(' '))
@@ -916,9 +1069,13 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 		setErrorMessage('')
 		setNotice('')
 		try {
+			const hoitfNumber = preparationHoitfNumber
+				|| await ensurePreparationHoitfNumber(preparationId)
+			if (!hoitfNumber) return
 			const fileName = await downloadTafiStockRequestHoitf(
 				preparationItems,
-				activePreparationRequests[0]?.branch_name
+				activePreparationRequests[0]?.branch_name,
+				hoitfNumber
 			)
 			setNotice(isPreparationComplete
 				? `Downloaded ${fileName}. This file is a preview; click Mark Delivered separately to deduct barcode stock.`
@@ -929,6 +1086,28 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 				: 'Unable to prepare the HOITF workbook.')
 		} finally {
 			setIsDownloadingHoitf(false)
+		}
+	}
+
+	const handleDownloadHoitfRecord = async (record) => {
+		if (!record.items.length || downloadingHoitfRecordId) return
+
+		setDownloadingHoitfRecordId(record.preparationId)
+		setErrorMessage('')
+		setNotice('')
+		try {
+			const fileName = await downloadTafiStockRequestHoitf(
+				record.items,
+				record.branchName,
+				record.hoitfNumber
+			)
+			setNotice(`Downloaded ${fileName}.`)
+		} catch (downloadError) {
+			setErrorMessage(downloadError instanceof Error
+				? downloadError.message
+				: 'Unable to prepare the HOITF workbook.')
+		} finally {
+			setDownloadingHoitfRecordId('')
 		}
 	}
 
@@ -996,7 +1175,7 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 					aria-controls="tafi-stock-transform-panel"
 					onClick={() => setActiveTab('transform')}
 				>
-					Inventory Transform Form
+					Inventory Transfer Form
 				</button>
 			</div>
 
@@ -1258,7 +1437,7 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 					</div>
 				</div>
 				{!preparationId && (
-					<div className="tafi-stock-inventory-filters">
+					<div className="tafi-stock-inventory-filters tafi-stock-transform-filters">
 						<label>
 							<span>Filter by branch</span>
 							<select
@@ -1283,6 +1462,112 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 				)}
 				{errorMessage && <p className="accountant-inventory-error" role="alert">{errorMessage}</p>}
 				{notice && <p className="accountant-inventory-notice" role="status">{notice}</p>}
+				<section className="tafi-stock-hoitf-number-section">
+					<div className="accountant-inventory-list-heading">
+						<div>
+							<h3>HOITF No.</h3>
+							<p>
+								Next No.: {isLoadingHoitfNumbers
+									? 'Loading...'
+									: nextHoitfNumber || 'Not set'}
+							</p>
+							<p>New preparations receive this number automatically.</p>
+						</div>
+						<button
+							type="button"
+							className={`accountant-inventory-add-toggle${isHoitfNumberFormOpen ? ' open' : ''}`}
+							onClick={() => {
+								setIsHoitfNumberFormOpen((isOpen) => !isOpen)
+								setNextHoitfNumberDraft(nextHoitfNumber)
+								setHoitfNumberError('')
+							}}
+							aria-expanded={isHoitfNumberFormOpen}
+							aria-controls="tafi-hoitf-number-form"
+							disabled={isSavingHoitfNumber || isLoadingHoitfNumbers}
+						>
+							{isHoitfNumberFormOpen ? 'Cancel' : 'Set Next No.'}
+						</button>
+					</div>
+					{isHoitfNumberFormOpen && (
+						<form
+							id="tafi-hoitf-number-form"
+							className="tafi-stock-hoitf-number-form"
+							onSubmit={handleSetNextHoitfNumber}
+						>
+							<label htmlFor="tafi-next-hoitf-number">
+								<span>Next HOITF No.</span>
+								<input
+									id="tafi-next-hoitf-number"
+									type="text"
+									inputMode="numeric"
+									pattern="[0-9]{4}-[0-9]+"
+									placeholder="2026-40"
+									value={nextHoitfNumberDraft}
+									onChange={(event) => setNextHoitfNumberDraft(event.target.value)}
+									required
+								/>
+							</label>
+							<button
+								type="submit"
+								className="accountant-inventory-submit"
+								disabled={isSavingHoitfNumber}
+							>
+								{isSavingHoitfNumber ? 'Saving...' : 'Save next No.'}
+							</button>
+						</form>
+					)}
+					{hoitfNumberError && (
+						<p className="accountant-inventory-error" role="alert">{hoitfNumberError}</p>
+					)}
+					{isLoadingHoitfNumbers ? (
+						<p className="accountant-inventory-empty" role="status">Loading HOITF numbers...</p>
+					) : hoitfRecords.length ? (
+						<div className="accountant-inventory-table-wrap">
+							<table className="accountant-inventory-table">
+								<thead>
+									<tr>
+										<th scope="col">HOITF No.</th>
+										<th scope="col">Date</th>
+										<th scope="col">Branch</th>
+										<th scope="col">Status</th>
+										<th scope="col">File</th>
+									</tr>
+								</thead>
+								<tbody>
+									{hoitfRecords.map((record) => {
+										const assignedDate = new Date(record.assignedAt)
+										const assignedDateLabel = Number.isNaN(assignedDate.getTime())
+											? 'Date unavailable'
+											: requestDateLabelFormatter.format(assignedDate)
+										return (
+											<tr key={record.preparationId}>
+												<td>{record.hoitfNumber.replace('-', ' - ')}</td>
+												<td>{assignedDateLabel}</td>
+												<td>{record.branchName}</td>
+												<td>{record.status === 'delivered' ? 'Delivered' : 'In progress'}</td>
+												<td>
+													<button
+														type="button"
+														className="accountant-inventory-add-toggle"
+														onClick={() => handleDownloadHoitfRecord(record)}
+														disabled={!record.items.length || Boolean(downloadingHoitfRecordId)}
+													>
+														<Download size={15} aria-hidden="true" />
+														{downloadingHoitfRecordId === record.preparationId
+															? 'Preparing file...'
+															: 'Download file'}
+													</button>
+												</td>
+											</tr>
+										)
+									})}
+								</tbody>
+							</table>
+						</div>
+					) : (
+						<p className="accountant-inventory-empty">No HOITF numbers have been assigned yet.</p>
+					)}
+				</section>
 
 				{!preparationId ? (
 					<>
@@ -1417,6 +1702,7 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 											new Date(`${getRequestDateKey(activePreparationRequests[0].created_at)}T12:00:00+08:00`)
 										)}
 									</p>
+									<p>HOITF No.: {preparationHoitfNumber || 'Loading...'}</p>
 								</div>
 								<button
 									type="button"
@@ -1426,6 +1712,7 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 										setRequestedQuantityDraft('')
 										setIsAddPreparationItemFormOpen(false)
 										setPreparationId('')
+										setPreparationHoitfNumber('')
 									}}
 									disabled={isLoadingAddableStockItems || isAddingPreparationItem
 										|| isUpdatingRequestedQuantity}

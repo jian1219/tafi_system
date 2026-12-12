@@ -357,7 +357,7 @@ export default function BranchPayroll({ branchName = 'Bansasi Branch', branchAdm
           </label>
           <button
             type="button"
-            className="report-download-button"
+            className="report-download-button branch-payroll-xlsx-button"
             onClick={openPayrollXlsxOptions}
             disabled={contributionStatus !== 'ready' || !sessionToken || isDownloadingXlsx}
           >

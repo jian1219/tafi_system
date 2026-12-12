@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useConfirm } from '../../lib/ConfirmationContext'
 import {
   createBranchHdmfLoan,
   createBranchHdmfPayment,
   createBranchOtherDeduction,
+  deleteBranchOtherDeduction,
   listBranchHdmfLoans,
   listBranchHdmfPayments,
   listBranchOtherDeductions,
   listBranchUndertimeDeductions,
-  saveBranchUndertimeMinutes
+  saveBranchUndertimeMinutes,
+  updateBranchOtherDeduction
 } from '../../lib/supabase'
 import { getBranchEmployees } from './branchEmployees'
 import { getLocalDateKey } from './branchAttendanceRecords'
@@ -53,11 +57,13 @@ const branchDeductionApi = {
   createHdmfLoan: createBranchHdmfLoan,
   createHdmfPayment: createBranchHdmfPayment,
   createOtherDeduction: createBranchOtherDeduction,
+  deleteOtherDeduction: deleteBranchOtherDeduction,
   listHdmfLoans: listBranchHdmfLoans,
   listHdmfPayments: listBranchHdmfPayments,
   listOtherDeductions: listBranchOtherDeductions,
   listUndertimeDeductions: listBranchUndertimeDeductions,
-  saveUndertimeMinutes: saveBranchUndertimeMinutes
+  saveUndertimeMinutes: saveBranchUndertimeMinutes,
+  updateOtherDeduction: updateBranchOtherDeduction
 }
 
 export default function BranchOtherDeduction({
@@ -69,6 +75,7 @@ export default function BranchOtherDeduction({
   isTafiAdmin = false,
   headerControl
 }) {
+  const confirm = useConfirm()
   const [employees, setEmployees] = useState([])
   const [loans, setLoans] = useState([])
   const [payments, setPayments] = useState([])
@@ -89,6 +96,7 @@ export default function BranchOtherDeduction({
   const [otherWeekIndex, setOtherWeekIndex] = useState(0)
   const [otherDescription, setOtherDescription] = useState('')
   const [otherAmount, setOtherAmount] = useState('')
+  const [editingOtherDeduction, setEditingOtherDeduction] = useState(null)
   const [activeTab, setActiveTab] = useState('hdmf')
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -100,6 +108,17 @@ export default function BranchOtherDeduction({
   const otherMonthRange = getMonthRange(otherMonth)
   const hdmfPayrollWeeks = getPayrollWeeks(hdmfMonth)
   const otherPayrollWeeks = getPayrollWeeks(otherMonth)
+
+  useEffect(() => {
+    if (!editingOtherDeduction) return undefined
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && !isSaving) setEditingOtherDeduction(null)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [editingOtherDeduction, isSaving])
 
   const fetchData = useCallback(async () => {
     if (!sessionToken) return { employees: [], loans: [], payments: [], error: null }
@@ -331,23 +350,67 @@ export default function BranchOtherDeduction({
     }
 
     setIsSaving(true)
-    const { error: saveError } = await deductionApi.createOtherDeduction(sessionToken, {
+    const deduction = {
       employeeCode: otherEmployeeCode,
       periodStart: week.startDate,
       periodEnd: week.endDate,
       description: otherDescription.trim(),
       amount
-    })
+    }
+    const { error: saveError } = editingOtherDeduction
+      ? await deductionApi.updateOtherDeduction(sessionToken, editingOtherDeduction.id, deduction)
+      : await deductionApi.createOtherDeduction(sessionToken, deduction)
     if (saveError) {
       setError(saveError.message)
       setIsSaving(false)
       return
     }
 
+    const wasEditing = Boolean(editingOtherDeduction)
+    setEditingOtherDeduction(null)
     setOtherDescription('')
     setOtherAmount('')
     setStatus('loading')
-    await refreshData('Other deduction saved and included in payroll for the selected week.')
+    await refreshData(wasEditing
+      ? 'Other deduction updated.'
+      : 'Other deduction saved and included in payroll for the selected week.')
+    setIsSaving(false)
+  }
+
+  const startEditingOtherDeduction = (deduction) => {
+    const weekIndexForDeduction = otherPayrollWeeks.findIndex((week) =>
+      week.startDate === deduction.period_start && week.endDate === deduction.period_end
+    )
+    setOtherEmployeeCode(deduction.employee_code)
+    setOtherWeekIndex(weekIndexForDeduction >= 0 ? weekIndexForDeduction : 0)
+    setOtherDescription(deduction.description)
+    setOtherAmount(String(deduction.amount))
+    setEditingOtherDeduction(deduction)
+    setError('')
+    setMessage('')
+  }
+
+  const handleDeleteOtherDeduction = async (deduction) => {
+    if (!sessionToken || isSaving) return
+    const confirmed = await confirm({
+      title: 'Delete this other deduction?',
+      message: `Delete the ${formatCurrency(deduction.amount)} deduction for ${deduction.employee_name} (${deduction.description})? This cannot be undone. Saved payroll snapshots are protected and cannot be changed.`,
+      confirmLabel: 'Delete'
+    })
+    if (!confirmed) return
+
+    setError('')
+    setMessage('')
+    setIsSaving(true)
+    const { error: deleteError } = await deductionApi.deleteOtherDeduction(sessionToken, deduction.id)
+    if (deleteError) {
+      setError(deleteError.message)
+      setIsSaving(false)
+      return
+    }
+
+    setStatus('loading')
+    await refreshData('Other deduction deleted.')
     setIsSaving(false)
   }
 
@@ -748,7 +811,10 @@ export default function BranchOtherDeduction({
           <div className="other-deduction-table-wrap" role="region" aria-label="Other deduction history" tabIndex="0">
             <table className="other-deduction-table">
               <thead>
-                <tr><th>Employee</th><th>Payroll period</th><th>Description</th><th>Deduction</th><th>Recorded</th></tr>
+            <tr>
+              <th>Employee</th><th>Payroll period</th><th>Description</th><th>Deduction</th><th>Recorded</th>
+              {!isTafiAdmin && <th>Actions</th>}
+            </tr>
               </thead>
               <tbody>
                 {otherDeductions.map((deduction) => (
@@ -758,15 +824,133 @@ export default function BranchOtherDeduction({
                     <td>{deduction.description}</td>
                     <td>{formatCurrency(deduction.amount)}</td>
                     <td>{formatDate(deduction.created_at.slice(0, 10))}</td>
+                    {!isTafiAdmin && (
+                      <td>
+                        <div className="other-deduction-row-actions">
+                          <button
+                            type="button"
+                            className="other-deduction-action-button edit"
+                            aria-label={`Edit deduction for ${deduction.employee_name}`}
+                            title="Edit deduction"
+                            disabled={isSaving || status !== 'ready'}
+                            onClick={() => startEditingOtherDeduction(deduction)}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="other-deduction-action-button delete"
+                            aria-label={`Delete deduction for ${deduction.employee_name}`}
+                            title="Delete deduction"
+                            disabled={isSaving || status !== 'ready'}
+                            onClick={() => handleDeleteOtherDeduction(deduction)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {status === 'ready' && otherDeductions.length === 0 && (
-                  <tr><td className="employee-empty-state" colSpan="5">No other deductions have been entered this month.</td></tr>
+                  <tr>
+                    <td className="employee-empty-state" colSpan={isTafiAdmin ? 5 : 6}>
+                      No other deductions have been entered this month.
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>
           </div>
         </>
+      )}
+      {editingOtherDeduction && !isTafiAdmin && (
+        <div
+          className="other-deduction-edit-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isSaving) setEditingOtherDeduction(null)
+          }}
+        >
+          <section
+            className="other-deduction-edit-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="other-deduction-edit-title"
+          >
+            <div className="other-deduction-edit-heading">
+              <div>
+                <h4 id="other-deduction-edit-title">Edit other deduction</h4>
+                <p>Update the employee, payroll week, description, or amount.</p>
+              </div>
+              <button
+                type="button"
+                className="other-deduction-edit-close"
+                aria-label="Close edit form"
+                disabled={isSaving}
+                onClick={() => setEditingOtherDeduction(null)}
+              >
+                ×
+              </button>
+            </div>
+            <form className="other-deduction-form" onSubmit={handleSaveOtherDeduction}>
+              <label>
+                <span>Employee</span>
+                <select
+                  value={otherEmployeeCode}
+                  onChange={(event) => setOtherEmployeeCode(event.target.value)}
+                  required
+                >
+                  {editingOtherDeduction
+                    && !employees.some((employee) => employee.id === otherEmployeeCode)
+                    && <option value={otherEmployeeCode}>{editingOtherDeduction.employee_name} · {otherEmployeeCode}</option>}
+                  {employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>{employee.name} · {employee.id}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Payroll period</span>
+                <select
+                  value={otherWeekIndex}
+                  onChange={(event) => setOtherWeekIndex(Number(event.target.value))}
+                >
+                  {otherPayrollWeeks.map((week) => (
+                    <option key={week.index} value={week.index}>{week.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Description</span>
+                <input
+                  type="text"
+                  maxLength="200"
+                  value={otherDescription}
+                  onChange={(event) => setOtherDescription(event.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                <span>Deduction amount (PHP)</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={otherAmount}
+                  onChange={(event) => setOtherAmount(event.target.value)}
+                  required
+                />
+              </label>
+              <div className="other-deduction-edit-actions">
+                <button type="button" className="cancel" disabled={isSaving} onClick={() => setEditingOtherDeduction(null)}>
+                  Cancel
+                </button>
+                <button type="submit" disabled={isSaving || status !== 'ready'}>
+                  {isSaving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
     </section>
   )

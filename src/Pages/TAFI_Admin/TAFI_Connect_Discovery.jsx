@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Building2, Compass, Pencil, Plus, Trash2, UserRound, Users, X } from 'lucide-react'
+import { Building2, Compass, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
 import {
 	createTafiAdminBoardDirector,
 	deleteTafiAdminBoardDirector,
@@ -7,7 +7,6 @@ import {
 	updateTafiAdminBoardDirector
 } from '../../lib/supabase'
 
-const maxProfileImageBytes = 1024 * 1024
 const emptyDirectorForm = {
 	name: '',
 	position: '',
@@ -15,25 +14,14 @@ const emptyDirectorForm = {
 	displayOrder: '0'
 }
 
-function readPngFileAsBase64(file) {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader()
-		reader.onload = () => {
-			if (typeof reader.result !== 'string') {
-				reject(new Error('Unable to read the selected PNG image.'))
-				return
-			}
-			const separatorIndex = reader.result.indexOf(',')
-			if (separatorIndex < 0) {
-				reject(new Error('Unable to read the selected PNG image.'))
-				return
-			}
-			resolve(reader.result.slice(separatorIndex + 1))
-		}
-		reader.onerror = () => reject(reader.error ?? new Error('Unable to read the selected PNG image.'))
-		reader.readAsDataURL(file)
-	})
-}
+const getDirectorInitials = (name) =>
+	(name ?? '')
+		.trim()
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((part) => part[0].toUpperCase())
+		.join('')
 
 export default function TafiConnectDiscovery({ sessionToken }) {
 	const [directors, setDirectors] = useState([])
@@ -46,13 +34,10 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 	const [deleteError, setDeleteError] = useState('')
 	const [formMessage, setFormMessage] = useState('')
 	const [form, setForm] = useState(emptyDirectorForm)
-	const [profileImageBase64, setProfileImageBase64] = useState(null)
-	const [profileImagePreview, setProfileImagePreview] = useState('')
 	const [editingDirectorId, setEditingDirectorId] = useState(null)
 	const [directorPendingDelete, setDirectorPendingDelete] = useState(null)
 	const formDialogRef = useRef(null)
 	const deleteDialogRef = useRef(null)
-	const profileImageInputRef = useRef(null)
 
 	useEffect(() => {
 		let isCurrent = true
@@ -79,9 +64,6 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 
 	const openCreateForm = () => {
 		setForm(emptyDirectorForm)
-		setProfileImageBase64(null)
-		setProfileImagePreview('')
-		if (profileImageInputRef.current) profileImageInputRef.current.value = ''
 		setEditingDirectorId(null)
 		setFormError('')
 		setFormMessage('')
@@ -95,13 +77,6 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 			description: director.description ?? '',
 			displayOrder: String(director.display_order ?? 0)
 		})
-		setProfileImageBase64(null)
-		setProfileImagePreview(
-			director.profile_image_base64
-				? `data:image/png;base64,${director.profile_image_base64}`
-				: ''
-		)
-		if (profileImageInputRef.current) profileImageInputRef.current.value = ''
 		setEditingDirectorId(director.director_id)
 		setFormError('')
 		setFormMessage('')
@@ -112,37 +87,6 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 		const { name, value } = event.target
 		setForm((current) => ({ ...current, [name]: value }))
 		setFormError('')
-	}
-
-	const handleProfileImageChange = async (event) => {
-		const input = event.currentTarget
-		const file = input.files?.[0] ?? null
-		setFormError('')
-
-		if (!file) {
-			setProfileImageBase64(null)
-			setProfileImagePreview('')
-			return
-		}
-		if (file.type !== 'image/png') {
-			input.value = ''
-			setFormError('Choose a PNG image.')
-			return
-		}
-		if (file.size > maxProfileImageBytes) {
-			input.value = ''
-			setFormError('The PNG profile image must be 1 MB or smaller.')
-			return
-		}
-
-		try {
-			const base64 = await readPngFileAsBase64(file)
-			setProfileImageBase64(base64)
-			setProfileImagePreview(`data:image/png;base64,${base64}`)
-		} catch (error) {
-			input.value = ''
-			setFormError(error instanceof Error ? error.message : 'Unable to read the selected PNG image.')
-		}
 	}
 
 	const saveDirector = async (event) => {
@@ -158,7 +102,7 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 			name: form.name.trim(),
 			position: form.position.trim(),
 			description: form.description.trim(),
-			profileImageBase64,
+			profileImageBase64: null,
 			displayOrder
 		}
 
@@ -208,18 +152,21 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 	return (
 		<div className="tafi-connect-discovery">
 			<header className="tafi-connect-discovery-header">
-				<div>
+				<div className="tafi-connect-discovery-header-copy">
 					<p className="tafi-connect-discovery-eyebrow">
 						<Compass size={15} aria-hidden="true" />
-						TAFI Connect
+						Discover TAFI
 					</p>
-					<h2>Discovery</h2>
+					<h2>Get to know TAFI</h2>
 					<p>Get to know TAFI and the people behind it.</p>
 				</div>
+				<span className="tafi-connect-discovery-header-mark" aria-hidden="true">
+					<Compass size={40} strokeWidth={1.5} />
+				</span>
 			</header>
 
 			<div className="tafi-connect-discovery-grid">
-				<section className="tafi-connect-discovery-card" aria-labelledby="tafi-about-heading">
+				<section className="tafi-connect-discovery-card tafi-connect-discovery-about" aria-labelledby="tafi-about-heading">
 					<div className="tafi-connect-discovery-card-heading">
 						<span className="tafi-connect-discovery-icon">
 							<Building2 size={21} aria-hidden="true" />
@@ -229,12 +176,16 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 							<h3 id="tafi-about-heading">TAFI About</h3>
 						</div>
 					</div>
-					<div className="tafi-connect-discovery-empty">
-						<p>About information has not been added yet.</p>
+					<div className="tafi-connect-discovery-about-empty">
+						<span className="tafi-connect-discovery-about-mark">
+							<Building2 size={24} aria-hidden="true" />
+						</span>
+						<p>Our story is coming soon.</p>
+						<span>About information has not been added yet.</span>
 					</div>
 				</section>
 
-				<section className="tafi-connect-discovery-card" aria-labelledby="tafi-board-heading">
+				<section className="tafi-connect-discovery-card tafi-connect-discovery-board" aria-labelledby="tafi-board-heading">
 					<div className="tafi-connect-discovery-section-toolbar">
 						<div className="tafi-connect-discovery-card-heading">
 							<span className="tafi-connect-discovery-icon is-purple">
@@ -245,15 +196,23 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 								<h3 id="tafi-board-heading">Board of Directors</h3>
 							</div>
 						</div>
-						<button
-							type="button"
-							className="tafi-connect-discovery-add"
-							onClick={openCreateForm}
-						>
-							<Plus size={17} aria-hidden="true" />
-							Add director
-						</button>
+						<div className="tafi-connect-discovery-board-actions">
+							<span className="tafi-connect-discovery-count">
+								{isLoading ? 'Loading…' : loadError ? 'Unavailable' : `${directors.length} ${directors.length === 1 ? 'director' : 'directors'}`}
+							</span>
+							<button
+								type="button"
+								className="tafi-connect-discovery-add"
+								onClick={openCreateForm}
+							>
+								<Plus size={17} aria-hidden="true" />
+								Add director
+							</button>
+						</div>
 					</div>
+					<p className="tafi-connect-discovery-board-description">
+						Meet the people guiding TAFI forward.
+					</p>
 
 					{formMessage && <p className="tafi-connect-discovery-success" role="status">{formMessage}</p>}
 					{loadError && (
@@ -265,74 +224,63 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 						</div>
 					)}
 
-					<div className="tafi-connect-discovery-table-wrap">
-						<table className="tafi-connect-discovery-table" aria-labelledby="tafi-board-heading">
-							<thead>
-								<tr>
-									<th scope="col">Profile Image</th>
-									<th scope="col">Name</th>
-									<th scope="col">Position</th>
-									<th scope="col">Description</th>
-									<th scope="col">Actions</th>
-								</tr>
-							</thead>
-							<tbody>
-								{isLoading ? (
-									<tr>
-										<td className="tafi-connect-discovery-table-empty" colSpan={5}>Loading board directors…</td>
-									</tr>
-								) : directors.length === 0 ? (
-									<tr>
-										<td className="tafi-connect-discovery-table-empty" colSpan={5}>
-											No board members have been added yet.
-										</td>
-									</tr>
-								) : directors.map((director) => (
-									<tr key={director.director_id}>
-										<td>
-											<span className="tafi-connect-director-image">
-												<UserRound size={22} aria-hidden="true" />
-												{director.profile_image_base64 && (
-													<img
-														src={`data:image/png;base64,${director.profile_image_base64}`}
-														alt=""
-														loading="lazy"
-														onError={(event) => {
-															event.currentTarget.style.display = 'none'
-														}}
-													/>
-												)}
-											</span>
-										</td>
-										<td className="tafi-connect-director-name">{director.name}</td>
-										<td>{director.position}</td>
-										<td>{director.description || '—'}</td>
-										<td>
-											<div className="tafi-connect-director-actions">
-												<button
-													type="button"
-													className="tafi-connect-director-action"
-													aria-label={`Edit ${director.name}`}
-													onClick={() => openEditForm(director)}
-												>
-													<Pencil size={15} aria-hidden="true" />
-													Edit
-												</button>
-												<button
-													type="button"
-													className="tafi-connect-director-action is-delete"
-													aria-label={`Delete ${director.name}`}
-													onClick={() => openDeleteDialog(director)}
-												>
-													<Trash2 size={15} aria-hidden="true" />
-													Delete
-												</button>
-											</div>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
+					<div
+						className="tafi-connect-director-grid"
+						role="list"
+						aria-label="Board of Directors"
+					>
+						{isLoading ? (
+							<div className="tafi-connect-director-empty" role="status">Loading board directors…</div>
+						) : loadError ? null : directors.length === 0 ? (
+							<div className="tafi-connect-director-empty">No board members have been added yet.</div>
+						) : directors.map((director) => (
+							<article className="tafi-connect-director-card" role="listitem" key={director.director_id}>
+								<div className="tafi-connect-director-card-heading">
+									<span className="tafi-connect-director-monogram" aria-hidden="true">
+										{getDirectorInitials(director.name)}
+										{director.profile_image_base64 && (
+											<img
+												className="tafi-connect-director-photo"
+												src={`data:image/png;base64,${director.profile_image_base64}`}
+												alt=""
+												aria-hidden="true"
+												loading="lazy"
+												onError={(event) => {
+													event.currentTarget.hidden = true
+												}}
+											/>
+										)}
+									</span>
+									<div>
+										<h4>{director.name}</h4>
+										<p>{director.position}</p>
+									</div>
+								</div>
+								<p className="tafi-connect-director-description">
+									{director.description || 'No description available.'}
+								</p>
+								<div className="tafi-connect-director-actions">
+									<button
+										type="button"
+										className="tafi-connect-director-action"
+										aria-label={`Edit ${director.name}`}
+										onClick={() => openEditForm(director)}
+									>
+										<Pencil size={15} aria-hidden="true" />
+										Edit
+									</button>
+									<button
+										type="button"
+										className="tafi-connect-director-action is-delete"
+										aria-label={`Delete ${director.name}`}
+										onClick={() => openDeleteDialog(director)}
+									>
+										<Trash2 size={15} aria-hidden="true" />
+										Delete
+									</button>
+								</div>
+							</article>
+						))}
 					</div>
 				</section>
 			</div>
@@ -397,23 +345,6 @@ export default function TafiConnectDiscovery({ sessionToken }) {
 							value={form.description}
 							onChange={updateFormField}
 						/>
-					</label>
-					<label className="tafi-connect-director-image-field">
-						<span>Profile image (PNG)</span>
-						<input
-							ref={profileImageInputRef}
-							type="file"
-							accept="image/png,.png"
-							onChange={handleProfileImageChange}
-						/>
-						<small>PNG format only. Maximum 1 MB. Leave empty when editing to keep the current image.</small>
-						{profileImagePreview && (
-							<img
-								className="tafi-connect-director-image-preview"
-								src={profileImagePreview}
-								alt="Profile image preview"
-							/>
-						)}
 					</label>
 					<label>
 						<span>Display order</span>

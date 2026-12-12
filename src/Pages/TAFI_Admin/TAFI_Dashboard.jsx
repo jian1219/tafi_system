@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { CalendarDays, ChevronDown, CircleDollarSign, ClipboardList, Compass, Home, LogOut, Megaphone, MessageCircle, MinusCircle, Package, PlusCircle, Receipt, ShieldCheck, Trophy, Users, Wallet } from 'lucide-react'
+import { CalendarDays, Camera, ChevronDown, CircleDollarSign, ClipboardList, Compass, Home, LogOut, MinusCircle, Package, PlusCircle, Receipt, ShieldCheck, Trophy, Users, Wallet } from 'lucide-react'
 import {
 	listTafiAdminStockInScans,
 	listTafiAdminStockInventory,
@@ -29,36 +29,111 @@ const TafiBranchCDJ = lazy(() => import('./TAFI_Branch_cdj'))
 const TafiTafiCDJ = lazy(() => import('./TAFI_TAFI_cdj'))
 const TafiAPSubsidiaryLedger = lazy(() => import('./TAFI_AP_Subsidiary_Ledger'))
 const TafiSales = lazy(() => import('./TAFI_Sales'))
-const TafiConnectAnnouncement = lazy(() => import('./TAFI_Connect_Announcement'))
 const TafiConnectEmployeeAccount = lazy(() => import('./TAFI_Connect_Employee_Account'))
-const TafiConnectDiscovery = lazy(() => import('./TAFI_Connect_Discovery'))
-const TafiConnectPost = lazy(() => import('./TAFI_Connect_Post'))
+const TafiConnect = lazy(() => import('./TAFI_Connect'))
 const TafiBranchInventoryChecking = lazy(() => import('./TAFI_Branch_Inventory_Checking'))
 const TafiPayslip = lazy(() => import('./TAFI_Payslip'))
+const TafiAutomaticFacialAttendance = lazy(() => import('./TAFI_Automatic_Facial_Attendance'))
 import logoImage from '../../images/Tafi logo transparent.png'
+
+const legacyTafiConnectPageIds = ['connect-discovery', 'announcements', 'connect-posts']
+
+function getInitialDashboardPage() {
+	try {
+		const savedPage = window.sessionStorage.getItem('tafi-admin-dashboard-page')
+		return legacyTafiConnectPageIds.includes(savedPage) ? 'tafi-connect' : 'overview'
+	} catch (error) {
+		console.error('Unable to read the saved TAFI Admin dashboard page.', error)
+		return 'overview'
+	}
+}
+
+const employeeNavigationSections = [
+	{
+		id: 'employee-records',
+		label: 'Employee Records',
+		items: [
+			{ id: 'employees', label: 'Employee', icon: Users },
+			{ id: 'rankings', label: 'Employee Rankings', icon: Trophy }
+		]
+	},
+	{
+		id: 'attendance-leave',
+		label: 'Attendance & Leave',
+		items: [
+			{ id: 'attendance', label: 'Employee Attendance', icon: CalendarDays },
+			{ id: 'automatic-facial-attendance', label: 'Automatic Facial Attendance', icon: Camera },
+			{ id: 'leave-credits', label: 'Leave Credits', icon: PlusCircle }
+		]
+	}
+]
+
+const payrollFinanceNavigationSections = [
+	{
+		id: 'payroll-payslips',
+		label: 'Payroll & Payslips',
+		items: [
+			{ id: 'payroll', label: 'Branch Payroll', icon: Wallet },
+			{ id: 'payslips', label: 'Payslips', icon: Receipt }
+		]
+	},
+	{
+		id: 'pay-adjustments',
+		label: 'Pay Adjustments',
+		items: [
+			{ id: 'other-additions', label: 'Other Addition Pay', icon: PlusCircle },
+			{ id: 'other-deductions', label: 'Other Deduction Pay', icon: MinusCircle }
+		]
+	},
+	{
+		id: 'contributions-advances',
+		label: 'Contributions & Advances',
+		items: [
+			{ id: 'contributions', label: 'Mandatory Contributions', icon: CircleDollarSign },
+			{ id: 'cash-advance', label: 'Cash Advance', icon: CircleDollarSign }
+		]
+	}
+]
+
+const inventoryNavigationSections = [
+	{
+		id: 'inventory-control',
+		label: 'Inventory Control',
+		items: [
+			{ id: 'inventory', label: 'Inventory Information', icon: Package },
+			{ id: 'stock-inventory', label: 'TAFI Stock Inventory', icon: Package }
+		]
+	},
+	{
+		id: 'branch-operations',
+		label: 'Branch Operations',
+		items: [
+			{ id: 'branch-inventory-stock', label: 'Branch Inventory Stock', icon: Package },
+			{ id: 'stock-requests', label: 'Branch Stock Requests', icon: ClipboardList }
+		]
+	},
+	{
+		id: 'orders-reports',
+		label: 'Orders & Reports',
+		items: [
+			{ id: 'purchase-order', label: 'Purchase Order', icon: ClipboardList },
+			{ id: 'inventory-log', label: 'Branch Usage Log', icon: ClipboardList }
+		]
+	}
+]
 
 const navigationGroups = [
 	{
 		id: 'employee-management',
 		label: 'Employee Management',
-		items: [
-			{ id: 'employees', label: 'Employee', icon: Users },
-			{ id: 'attendance', label: 'Employee Attendance', icon: CalendarDays },
-			{ id: 'rankings', label: 'Employee Rankings', icon: Trophy },
-			{ id: 'leave-credits', label: 'Leave Credits', icon: PlusCircle }
-		]
+		sections: employeeNavigationSections,
+		items: employeeNavigationSections.flatMap((section) => section.items)
 	},
 	{
 		id: 'payroll-finance',
 		label: 'Payroll & Finance',
-		items: [
-			{ id: 'contributions', label: 'Mandatory Contributions', icon: CircleDollarSign },
-			{ id: 'other-additions', label: 'Other Addition Pay', icon: PlusCircle },
-			{ id: 'other-deductions', label: 'Other Deduction Pay', icon: MinusCircle },
-			{ id: 'cash-advance', label: 'Cash Advance', icon: CircleDollarSign },
-			{ id: 'payroll', label: 'Branch Payroll', icon: Wallet },
-			{ id: 'payslips', label: 'Payslips', icon: Receipt }
-		]
+		sections: payrollFinanceNavigationSections,
+		items: payrollFinanceNavigationSections.flatMap((section) => section.items)
 	},
 	{
 		id: 'sales',
@@ -83,29 +158,25 @@ const navigationGroups = [
 	{
 		id: 'inventory',
 		label: 'Inventory',
-		items: [
-			{ id: 'inventory', label: 'Inventory Information', icon: Package },
-			{ id: 'stock-inventory', label: 'TAFI Stock Inventory', icon: Package },
-			{ id: 'branch-inventory-stock', label: 'Branch Inventory Stock', icon: Package },
-			{ id: 'stock-requests', label: 'Branch Stock Requests', icon: ClipboardList },
-			{ id: 'purchase-order', label: 'Purchase Order', icon: ClipboardList },
-			{ id: 'inventory-log', label: 'Branch Usage Log', icon: ClipboardList }
-		]
+		sections: inventoryNavigationSections,
+		items: inventoryNavigationSections.flatMap((section) => section.items)
 	},
 	{
-		id: 'tafi-connect',
-		label: 'TAFI Connect',
+		id: 'tafi-connect-tools',
+		label: 'TAFI Connect tools',
 		items: [
-			{ id: 'connect-discovery', label: 'Discovery', icon: Compass },
-			{ id: 'announcements', label: 'Announcement', icon: Megaphone },
 			{ id: 'employee-accounts', label: 'Employee Account', icon: Users },
-			{ id: 'branch-inventory-checking', label: 'Branch Inventory Checking', icon: Package },
-			{ id: 'connect-posts', label: 'Employee Posts', icon: MessageCircle }
+			{ id: 'branch-inventory-checking', label: 'Branch Inventory Checking', icon: Package }
 		]
 	}
 ]
 const overviewNavigationItem = { id: 'overview', label: 'Overview', icon: Home }
-const navigationItems = [overviewNavigationItem, ...navigationGroups.flatMap((group) => group.items)]
+const tafiConnectNavigationItem = { id: 'tafi-connect', label: 'TAFI Connect', icon: Compass }
+const navigationItems = [
+	overviewNavigationItem,
+	tafiConnectNavigationItem,
+	...navigationGroups.flatMap((group) => group.items)
+]
 
 export default function TafiDashboard() {
 	const location = useLocation()
@@ -115,7 +186,7 @@ export default function TafiDashboard() {
 	const isSessionActive = useRoleSessionExpiry(tafiAdmin, '/tafi-admin-login')
 	const [activePage, setActivePage] = useSessionStorageState(
 		'tafi-admin-dashboard-page',
-		'overview',
+		getInitialDashboardPage(),
 		navigationItems.map((item) => item.id)
 	)
 	const [selectedSalesBranchId, setSelectedSalesBranchId] = useState('')
@@ -213,6 +284,19 @@ export default function TafiDashboard() {
 		navigate('/')
 	}
 
+	const renderNavigationItem = ({ id, label, icon: Icon }) => (
+		<button
+			key={id}
+			type="button"
+			className={`tafi-admin-nav-item${activePage === id ? ' active' : ''}`}
+			aria-current={activePage === id ? 'page' : undefined}
+			onClick={() => navigateToPage(id)}
+		>
+			<Icon size={19} aria-hidden="true" />
+			<span>{label}</span>
+		</button>
+	)
+
 	return (
 		<div className="tafi-admin-layout">
 			<aside className="tafi-admin-sidebar">
@@ -234,6 +318,15 @@ export default function TafiDashboard() {
 					>
 						<Home size={19} aria-hidden="true" />
 						<span>{overviewNavigationItem.label}</span>
+					</button>
+					<button
+						type="button"
+						className={`tafi-admin-nav-item${activePage === tafiConnectNavigationItem.id ? ' active' : ''}`}
+						aria-current={activePage === tafiConnectNavigationItem.id ? 'page' : undefined}
+						onClick={() => navigateToPage(tafiConnectNavigationItem.id)}
+					>
+						<Compass size={19} aria-hidden="true" />
+						<span>{tafiConnectNavigationItem.label}</span>
 					</button>
 					{navigationGroups.map((group) => {
 						const isExpanded = Boolean(expandedGroups[group.id])
@@ -261,18 +354,14 @@ export default function TafiDashboard() {
 									aria-label={group.label}
 									hidden={!isExpanded}
 								>
-									{group.items.map(({ id, label, icon: Icon }) => (
-										<button
-											key={id}
-											type="button"
-											className={`tafi-admin-nav-item${activePage === id ? ' active' : ''}`}
-											aria-current={activePage === id ? 'page' : undefined}
-											onClick={() => navigateToPage(id)}
-										>
-											<Icon size={19} aria-hidden="true" />
-											<span>{label}</span>
-										</button>
-									))}
+									{group.sections
+										? group.sections.map((section) => (
+											<div className="tafi-admin-nav-subsection" key={section.id}>
+												<span className="tafi-admin-nav-subsection-label">{section.label}</span>
+												{section.items.map(renderNavigationItem)}
+											</div>
+										))
+										: group.items.map(renderNavigationItem)}
 								</div>
 							</div>
 						)
@@ -319,28 +408,16 @@ export default function TafiDashboard() {
 						)
 						: activePage === 'employees'
 						? <TafiEmployee sessionToken={tafiAdmin.session_token} />
-						: activePage === 'announcements'
+						: activePage === 'tafi-connect'
 							? (
-								<Suspense fallback={<p className="other-deduction-message" role="status">Loading announcements…</p>}>
-									<TafiConnectAnnouncement sessionToken={tafiAdmin.session_token} />
+								<Suspense fallback={<p className="other-deduction-message" role="status">Loading TAFI Connect…</p>}>
+									<TafiConnect sessionToken={tafiAdmin.session_token} />
 								</Suspense>
 							)
 						: activePage === 'employee-accounts'
 							? (
 								<Suspense fallback={<p className="other-deduction-message" role="status">Loading employee accounts…</p>}>
 									<TafiConnectEmployeeAccount sessionToken={tafiAdmin.session_token} />
-								</Suspense>
-							)
-						: activePage === 'connect-discovery'
-							? (
-								<Suspense fallback={<p className="other-deduction-message" role="status">Loading Discovery…</p>}>
-									<TafiConnectDiscovery sessionToken={tafiAdmin.session_token} />
-								</Suspense>
-							)
-						: activePage === 'connect-posts'
-							? (
-								<Suspense fallback={<p className="other-deduction-message" role="status">Loading employee posts…</p>}>
-									<TafiConnectPost sessionToken={tafiAdmin.session_token} />
 								</Suspense>
 							)
 						: activePage === 'branch-inventory-checking'
@@ -351,6 +428,12 @@ export default function TafiDashboard() {
 							)
 						: activePage === 'attendance'
 							? <TafiEmployeeAttendance sessionToken={tafiAdmin.session_token} />
+						: activePage === 'automatic-facial-attendance'
+							? (
+								<Suspense fallback={<p className="other-deduction-message" role="status">Loading facial attendance…</p>}>
+									<TafiAutomaticFacialAttendance sessionToken={tafiAdmin.session_token} />
+								</Suspense>
+							)
 							: activePage === 'rankings'
 								? (
 									<Suspense fallback={<p className="other-deduction-message" role="status">Loading employee rankings…</p>}>

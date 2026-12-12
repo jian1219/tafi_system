@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, LogOut, ScanFace, Send, Trash2 } from 'lucide-react'
+import { Camera, CameraOff, CheckCircle2, Eye, EyeOff, LoaderCircle, LogOut, ScanFace, Trash2 } from 'lucide-react'
 import {
   cancelBranchFacialEnrollmentRequest,
   claimBranchFacialEnrollmentRequest,
-  createBranchFacialEnrollmentRequest,
   deleteBranchFacialPunch,
-  deleteBranchFaceTemplate,
   getBranchAttendanceMode,
   getBranchManualAttendanceEnabled,
   getBranchAttendancePeriodControl,
@@ -150,15 +148,12 @@ export default function BranchAutomaticFacialAttendance({
   const [attendanceMode, setAttendanceMode] = useState(null)
   const [manualAttendanceEnabled, setManualAttendanceEnabled] = useState(true)
   const [isAttendancePeriodLocked, setIsAttendancePeriodLocked] = useState(false)
-  const [selectedEmployeeCode, setSelectedEmployeeCode] = useState('')
-  const [hasEmployeeConsent, setHasEmployeeConsent] = useState(false)
   const [isLoading, setIsLoading] = useState(Boolean(sessionToken))
   const [isLoadingModel, setIsLoadingModel] = useState(false)
   const [isCameraReady, setIsCameraReady] = useState(false)
   const [isTodayAttendanceVisible, setIsTodayAttendanceVisible] = useState(false)
   const [isSavingMode, setIsSavingMode] = useState(false)
   const [isEnrolling, setIsEnrolling] = useState(false)
-  const [isRequestingTabletEnrollment, setIsRequestingTabletEnrollment] = useState(false)
   const [isCancellingTabletEnrollment, setIsCancellingTabletEnrollment] = useState(false)
   const [deletingPunchKey, setDeletingPunchKey] = useState('')
   const [tabletEnrollmentRequest, setTabletEnrollmentRequest] = useState(null)
@@ -173,14 +168,6 @@ export default function BranchAutomaticFacialAttendance({
     () => new Map(employees.map((employee) => [employee.id, employee])),
     [employees]
   )
-  const faceProfileCountByEmployeeCode = useMemo(
-    () => new Map(templates.map((template) => [
-      template.employee_code,
-      Number(template.profile_count) || 1
-    ])),
-    [templates]
-  )
-  const selectedFaceProfileCount = faceProfileCountByEmployeeCode.get(selectedEmployeeCode) ?? 0
   const attendanceStatusByEmployee = useMemo(
     () => new Map(attendanceRecords.map((record) => [record.employee_code, record.status])),
     [attendanceRecords]
@@ -393,11 +380,6 @@ export default function BranchAutomaticFacialAttendance({
       setAttendanceRecords(attendanceResult.data ?? [])
       setFacialAttendanceProgress(progressResult.data ?? [])
       setIsAttendancePeriodLocked(periodResult.data?.is_locked === true)
-      setSelectedEmployeeCode((current) =>
-        employeeResult.employees.some((employee) => employee.id === current)
-          ? current
-          : employeeResult.employees[0]?.id ?? ''
-      )
       setErrorMessage(tabletModeError)
       setStatusMessage(tabletModeStatus)
       setIsLoading(false)
@@ -473,11 +455,10 @@ export default function BranchAutomaticFacialAttendance({
         const request = result.data?.[0]
         if (request) {
           setTabletEnrollmentRequest(request)
-          setSelectedEmployeeCode(request.employee_code)
           setStatusMessage('')
         } else if (tabletEnrollmentRequestId && !isEnrolling && !isCancellingTabletEnrollment) {
           setTabletEnrollmentRequest(null)
-          setStatusMessage('The tablet enrollment request expired or was closed. Ask the Branch Admin to send it again.')
+          setStatusMessage('The tablet enrollment request expired or was closed. Ask TAFI Admin to send it again.')
         }
       } finally {
         isPolling = false
@@ -726,39 +707,6 @@ export default function BranchAutomaticFacialAttendance({
     return combineFaceEmbeddings(embeddings)
   }
 
-  const requestTabletEnrollment = async () => {
-    if (!selectedEmployeeCode) {
-      setErrorMessage('Select an employee to enroll.')
-      return
-    }
-    if (!hasEmployeeConsent) {
-      setErrorMessage('Confirm that the employee has agreed to facial enrollment before continuing.')
-      return
-    }
-
-    setIsRequestingTabletEnrollment(true)
-    setErrorMessage('')
-    setStatusMessage('')
-    try {
-      const { data, error } = await createBranchFacialEnrollmentRequest(
-        sessionToken,
-        selectedEmployeeCode,
-        true
-      )
-      if (error) throw error
-      if (!data) throw new Error('The tablet enrollment request was not created.')
-      setHasEmployeeConsent(false)
-      const profileDescription = selectedFaceProfileCount === 0
-        ? 'primary appearance profile'
-        : 'alternate appearance profile'
-      setStatusMessage(`Request sent to capture the ${profileDescription} for ${employeeByCode.get(selectedEmployeeCode)?.name ?? 'the employee'}. Complete capture on the attendance tablet.`)
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unable to request tablet face enrollment.')
-    } finally {
-      setIsRequestingTabletEnrollment(false)
-    }
-  }
-
   const captureTabletEnrollment = async () => {
     if (!tabletEnrollmentRequest || isEnrolling) return
 
@@ -778,7 +726,6 @@ export default function BranchAutomaticFacialAttendance({
 
       templateSaved = true
       setTabletEnrollmentRequest(null)
-      setHasEmployeeConsent(false)
       const profileDescription = tabletEnrollmentRequest.profile_slot === 2
         ? 'alternate appearance profile'
         : 'primary appearance profile'
@@ -907,25 +854,6 @@ export default function BranchAutomaticFacialAttendance({
     } finally {
       setIsScanning(false)
     }
-  }
-
-  const removeEnrollment = async (template) => {
-    const employee = employeeByCode.get(template.employee_code)
-    const accepted = await confirm({
-      title: 'Remove this face enrollment?',
-      message: `Remove the stored face template for ${employee?.name ?? template.employee_code}? This will not change attendance records.`,
-      confirmLabel: 'Remove enrollment'
-    })
-    if (!accepted) return
-
-    const { error } = await deleteBranchFaceTemplate(sessionToken, template.employee_code)
-    if (error) {
-      setErrorMessage(error.message)
-      return
-    }
-    setTemplates((current) => current.filter((entry) => entry.employee_code !== template.employee_code))
-    setStatusMessage(`Face enrollment removed for ${employee?.name ?? template.employee_code}.`)
-    setErrorMessage('')
   }
 
   const cameraActions = (
@@ -1202,98 +1130,6 @@ export default function BranchAutomaticFacialAttendance({
           </section>
         )}
       </div>
-
-      {!tabletLayout && (
-        <section className="branch-face-card branch-face-enrollment-card">
-          <div className="branch-face-card-heading">
-            <div className="branch-face-card-icon"><CheckCircle2 size={19} /></div>
-            <div>
-              <h3>Enroll employee appearance on tablet</h3>
-              <p>Verify the employee’s identity and consent, then capture five steady face positions from center to left and right. Keep hair away from the eyes, nose, and mouth. An alternate appearance profile can help when their everyday look changes.</p>
-            </div>
-          </div>
-          <div className="branch-face-enroll-controls">
-            <label className="branch-face-field">
-              <span>Employee</span>
-              <select
-                value={selectedEmployeeCode}
-                onChange={(event) => {
-                  setSelectedEmployeeCode(event.target.value)
-                  setHasEmployeeConsent(false)
-                }}
-                disabled={isLoading || isEnrolling || isRequestingTabletEnrollment}
-              >
-                <option value="">Select an employee</option>
-                {employees.map((employee) => (
-                  <option key={employee.id} value={employee.id}>
-                    {employee.name} · {employee.id}
-                    {faceProfileCountByEmployeeCode.has(employee.id)
-                      ? ` (${faceProfileCountByEmployeeCode.get(employee.id)}/2 appearance profiles)`
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="branch-face-consent">
-              <input
-                type="checkbox"
-                checked={hasEmployeeConsent}
-                onChange={(event) => setHasEmployeeConsent(event.target.checked)}
-              />
-              <span>I verified this employee’s identity and they agreed to capture or update their face appearance profile.</span>
-            </label>
-            <button
-              type="button"
-              className="branch-face-secondary-button"
-              onClick={requestTabletEnrollment}
-              disabled={isLoading || isEnrolling || isRequestingTabletEnrollment || !selectedEmployeeCode || !hasEmployeeConsent}
-            >
-              {isRequestingTabletEnrollment ? <LoaderCircle size={17} className="spin" /> : <Send size={17} />}
-              {isRequestingTabletEnrollment
-                ? 'Sending request…'
-                : selectedFaceProfileCount === 0
-                  ? 'Enroll primary appearance on tablet'
-                  : selectedFaceProfileCount === 1
-                    ? 'Add alternate appearance on tablet'
-                    : 'Update alternate appearance on tablet'}
-            </button>
-          </div>
-
-          <div className="branch-face-enrolled-list">
-            <h4>Enrolled employees <span>{templates.length}</span></h4>
-            {isLoading ? (
-              <p>Loading enrolled employees…</p>
-            ) : templates.length === 0 ? (
-              <p>No employees have enrolled a face template yet.</p>
-            ) : templates.map((template) => {
-              const employee = employeeByCode.get(template.employee_code)
-              return (
-                <div className="branch-face-employee-row" key={template.employee_code}>
-                  <span className="branch-face-avatar">{employee?.name?.charAt(0) ?? '?'}</span>
-                  <div>
-                    <strong>{employee?.name ?? template.employee_code}</strong>
-                    <small>{template.employee_code}</small>
-                  </div>
-                  <span className="branch-face-enrolled-date">
-                    {Number(template.profile_count) || 1} of 2 appearance profiles · Updated {new Date(template.enrolled_at).toLocaleDateString()}
-                  </span>
-                  <button
-                    type="button"
-                    className="branch-face-delete-button"
-                    aria-label={`Remove face enrollment for ${employee?.name ?? template.employee_code}`}
-                    onClick={() => removeEnrollment(template)}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-          <p className="branch-face-privacy-note">
-            Face templates are sensitive biometric data. Enroll only with the employee’s permission. Removing an enrollment deletes the template but does not delete attendance history.
-          </p>
-        </section>
-      )}
 
     </section>
   )

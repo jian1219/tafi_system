@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '../../lib/ConfirmationContext'
-import { Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
 	createTafiAdminInventoryInformation,
 	deleteTafiAdminInventoryInformation,
 	listTafiAdminInventoryInformation,
+	setTafiAdminInventoryBranchVisibility,
 	updateTafiAdminInventoryInformation
 } from '../../lib/supabase'
 
@@ -131,6 +132,45 @@ export default function TafiInventory({ sessionToken }) {
 		setNotice('')
 	}
 
+	const toggleBranchVisibility = async (item) => {
+		const isVisible = item.is_visible_to_branches !== false
+		const nextVisibility = !isVisible
+		if (isVisible && !await confirm({
+			title: 'Hide this item from all branches?',
+			message: `${item.stock_no} — ${item.item_description} will be hidden from branch inventory lists and item selection. Existing stock quantities and history will be preserved.`,
+			confirmLabel: 'Hide from branches'
+		})) return
+
+		setIsSaving(true)
+		setErrorMessage('')
+		setNotice('')
+		const { data, error } = await setTafiAdminInventoryBranchVisibility(
+			sessionToken,
+			item.inventory_id,
+			nextVisibility
+		)
+		setIsSaving(false)
+		if (error) {
+			setErrorMessage(error.message)
+			return
+		}
+		if (data !== true) {
+			setErrorMessage('The branch visibility setting was not updated.')
+			return
+		}
+
+		setInventoryItems((current) => current.map((currentItem) => (
+			currentItem.inventory_id === item.inventory_id
+				? { ...currentItem, is_visible_to_branches: nextVisibility }
+				: currentItem
+		)))
+		setNotice(
+			nextVisibility
+				? `${item.stock_no} is visible to all branches again.`
+				: `${item.stock_no} is hidden from all branches. Existing stock and history were preserved.`
+		)
+	}
+
 	const deleteItem = async (item) => {
 		if (!await confirm({
 			title: 'Permanently delete this inventory item?',
@@ -209,6 +249,7 @@ export default function TafiInventory({ sessionToken }) {
 						type="button"
 						className={`accountant-inventory-add-toggle${isFormOpen ? ' open' : ''}`}
 						aria-expanded={isFormOpen}
+						aria-controls="tafi-inventory-form-dialog"
 						disabled={isSaving}
 						onClick={toggleForm}
 					>
@@ -218,27 +259,28 @@ export default function TafiInventory({ sessionToken }) {
 				</div>
 				{isFormOpen && (
 					<div
-						className={editingItemId ? 'tafi-inventory-edit-backdrop' : undefined}
+						className="tafi-inventory-edit-backdrop"
 						onMouseDown={(event) => {
-							if (editingItemId && event.target === event.currentTarget && !isSaving) {
+							if (event.target === event.currentTarget && !isSaving) {
 								toggleForm()
 							}
 						}}
 						onKeyDown={(event) => {
-							if (editingItemId && event.key === 'Escape' && !isSaving) {
+							if (event.key === 'Escape' && !isSaving) {
 								toggleForm()
 							}
 						}}
 					>
 						<div
-							className={editingItemId ? 'tafi-inventory-edit-dialog' : undefined}
-							role={editingItemId ? 'dialog' : undefined}
-							aria-modal={editingItemId ? 'true' : undefined}
-							aria-labelledby={editingItemId ? 'tafi-inventory-edit-title' : undefined}
+							id="tafi-inventory-form-dialog"
+							className="tafi-inventory-edit-dialog"
+							role="dialog"
+							aria-modal="true"
+							aria-labelledby="tafi-inventory-form-title"
 						>
 							<div className="accountant-inventory-heading">
 							<div>
-								<h2 id={editingItemId ? 'tafi-inventory-edit-title' : undefined}>
+								<h2 id="tafi-inventory-form-title">
 									{editingItemId ? 'Edit inventory information' : 'Add inventory information'}
 								</h2>
 								<p>
@@ -247,20 +289,18 @@ export default function TafiInventory({ sessionToken }) {
 										: 'Enter the stock details to add an item to the shared inventory list.'}
 								</p>
 							</div>
-							{editingItemId && (
-								<button
-									type="button"
-									className="tafi-inventory-edit-close"
-									aria-label="Close edit form"
-									disabled={isSaving}
-									onClick={toggleForm}
-								>
-									<X size={18} aria-hidden="true" />
-								</button>
-							)}
+							<button
+								type="button"
+								className="tafi-inventory-edit-close"
+								aria-label="Close inventory form"
+								disabled={isSaving}
+								onClick={toggleForm}
+							>
+								<X size={18} aria-hidden="true" />
+							</button>
 						</div>
 							<form
-								className={`accountant-inventory-form${editingItemId ? ' tafi-inventory-edit-form' : ''}`}
+								className="accountant-inventory-form tafi-inventory-edit-form"
 								onSubmit={handleSubmit}
 							>
 								<label>
@@ -270,7 +310,7 @@ export default function TafiInventory({ sessionToken }) {
 										value={form.stockNo}
 										onChange={handleChange}
 										required
-										autoFocus={Boolean(editingItemId)}
+										autoFocus
 									/>
 								</label>
 								<label>
@@ -293,18 +333,18 @@ export default function TafiInventory({ sessionToken }) {
 									{isSaving ? 'Saving...' : editingItemId ? 'Update inventory item' : 'Add inventory item'}
 								</button>
 							</form>
-							{editingItemId && errorMessage && (
+							{errorMessage && (
 								<p className="accountant-inventory-error" role="alert">{errorMessage}</p>
 							)}
-							{editingItemId && notice && (
+							{notice && (
 								<p className="accountant-inventory-notice" role="status">{notice}</p>
 							)}
 						</div>
 					</div>
 				)}
 
-				{!editingItemId && errorMessage && <p className="accountant-inventory-error" role="alert">{errorMessage}</p>}
-				{!editingItemId && notice && <p className="accountant-inventory-notice" role="status">{notice}</p>}
+				{!isFormOpen && errorMessage && <p className="accountant-inventory-error" role="alert">{errorMessage}</p>}
+				{!isFormOpen && notice && <p className="accountant-inventory-notice" role="status">{notice}</p>}
 
 				{isLoading ? (
 					<p className="accountant-inventory-empty" role="status">Loading inventory items...</p>
@@ -335,7 +375,7 @@ export default function TafiInventory({ sessionToken }) {
 						</div>
 						{filteredInventoryItems.length ? (
 							<div className="accountant-inventory-table-wrap">
-								<table className="accountant-inventory-table">
+								<table className="accountant-inventory-table tafi-inventory-information-table">
 									<thead>
 										<tr>
 											<th scope="col">Stock no.</th>
@@ -355,26 +395,38 @@ export default function TafiInventory({ sessionToken }) {
 												<td>{item.unit_of_measure}</td>
 												<td>{item.supplier}</td>
 												<td>
-													<div className="accountant-inventory-actions">
+													<div className="accountant-inventory-actions tafi-inventory-actions">
 														<button
 															type="button"
-															className="accountant-inventory-action"
+															className={`accountant-inventory-action tafi-inventory-icon-action${item.is_visible_to_branches === false ? ' is-restore' : ''}`}
+															aria-label={`${item.is_visible_to_branches === false ? 'Show' : 'Hide'} ${item.item_description} ${item.is_visible_to_branches === false ? 'in' : 'from'} all branches`}
+															title={`${item.is_visible_to_branches === false ? 'Show in' : 'Hide from'} all branches`}
+															disabled={isSaving}
+															onClick={() => toggleBranchVisibility(item)}
+														>
+															{item.is_visible_to_branches === false
+																? <Eye size={16} aria-hidden="true" />
+																: <EyeOff size={16} aria-hidden="true" />}
+														</button>
+														<button
+															type="button"
+															className="accountant-inventory-action tafi-inventory-icon-action"
 															aria-label={`Edit ${item.item_description}`}
+															title={`Edit ${item.item_description}`}
 															disabled={isSaving}
 															onClick={() => editItem(item)}
 														>
 															<Pencil size={15} aria-hidden="true" />
-															Edit
 														</button>
 														<button
 															type="button"
-															className="accountant-inventory-action delete"
+															className="accountant-inventory-action delete tafi-inventory-icon-action"
 															aria-label={`Delete ${item.item_description}`}
+															title={`Delete ${item.item_description}`}
 															disabled={isSaving}
 															onClick={() => deleteItem(item)}
 														>
 															<Trash2 size={15} aria-hidden="true" />
-															Delete
 														</button>
 													</div>
 												</td>

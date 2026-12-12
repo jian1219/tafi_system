@@ -46,38 +46,110 @@ import { revokeBranchAdminSession } from '../../lib/supabase'
 import useSessionStorageState from '../../lib/useSessionStorageState'
 import useRoleSessionExpiry from '../../lib/useRoleSessionExpiry'
 
-const navigationGroups = [
+const employeeNavigationSections = [
   {
-    id: 'employee-management',
-    label: 'Employee Management',
+    id: 'employee-records',
+    label: 'Employee Records',
     items: [
-      { name: 'Employee Info', label: 'Employee', component: BranchAdminEmployee, icon: Users },
+      { name: 'Employee Info', label: 'Employee', component: BranchAdminEmployee, icon: Users }
+    ]
+  },
+  {
+    id: 'attendance-leave',
+    label: 'Attendance & Leave',
+    items: [
       { name: 'Attendance monitoring', label: 'Employee Attendance', component: BranchAttendanceMonitoring, icon: CalendarDays },
       { name: 'Automatic facial attendance', label: 'Automatic Facial Attendance', component: BranchAutomaticFacialAttendance, icon: Camera },
       { name: 'Employee Leave Credits', label: 'Leave Credits', component: BranchEmployeeLeaveCredits, icon: CalendarCheck }
     ]
-  },
+  }
+]
+
+const payrollNavigationSections = [
   {
-    id: 'payroll-finance',
-    label: 'Payroll & Finance',
+    id: 'payroll-payslips',
+    label: 'Payroll & Payslips',
     items: [
-      { name: 'Others Addition Pay', label: 'Other Addition Pay', component: BranchOtherAdditionPay, icon: PlusCircle },
-      { name: 'Others Deduction Pay', label: 'Other Deduction Pay', component: BranchOtherDeduction, icon: MinusCircle },
-      { name: 'Cash Advance Pay', label: 'Cash Advance', component: BranchCashAdvance, icon: CircleDollarSign },
       { name: 'Branch payroll', label: 'Branch Payroll', component: BranchPayroll, icon: Wallet },
       { name: 'Employee Payslips', label: 'Payslips', component: BranchAdminPayslip, icon: Receipt }
     ]
   },
-   {
-    id: 'sales',
-    label: 'Sales',
+  {
+    id: 'pay-adjustments',
+    label: 'Pay Adjustments',
+    items: [
+      { name: 'Others Addition Pay', label: 'Other Addition Pay', component: BranchOtherAdditionPay, icon: PlusCircle },
+      { name: 'Others Deduction Pay', label: 'Other Deduction Pay', component: BranchOtherDeduction, icon: MinusCircle },
+      { name: 'Cash Advance Pay', label: 'Cash Advance', component: BranchCashAdvance, icon: CircleDollarSign }
+    ]
+  }
+]
+
+const salesNavigationSections = [
+  {
+    id: 'sales-activity',
+    label: 'Sales Activity',
     items: [
       { name: 'Cash Receipts Journal', label: 'Cash Receipts Journal', component: BranchCashReceiptsJournal, icon: Receipt },
       { name: 'Deposit', label: 'Deposit', component: BranchDeposit, icon: Wallet },
-      { name: 'Branch Transactions', label: 'Transactions', component: BranchTransactions, icon: ClipboardList },
+      { name: 'Branch Transactions', label: 'Transactions', component: BranchTransactions, icon: ClipboardList }
+    ]
+  },
+  {
+    id: 'sales-review',
+    label: 'Sales Review',
+    items: [
       { name: 'Discounts', label: 'Discounts', component: BranchAdminDiscounts, icon: Receipt },
       { name: 'Summary', label: 'Summary', component: BranchAdminSummaryCRJ, icon: ClipboardList }
     ]
+  }
+]
+
+const inventoryNavigationSections = [
+  {
+    id: 'inventory',
+    label: 'Inventory',
+    items: [
+      { name: 'Branch Inventory', label: 'Branch Inventory', component: BranchInventory, icon: Package },
+      { name: 'Branch Sales Inventory', label: 'Branch Sales Inventory', component: BranchSalesInventory, icon: Package }
+    ]
+  },
+  {
+    id: 'stock-records',
+    label: 'Stock Records',
+    items: [
+      { name: 'Daily Inventory Log', label: 'Daily Inventory Log', component: BranchInventoryLog, icon: CalendarDays },
+      { name: 'Branch Stock Card', label: 'Branch Stock Card', component: BranchStockCard, icon: ClipboardList },
+      { name: 'Branch Stock Record', label: 'Branch Stock Record', component: BranchStockRecord, icon: ClipboardList }
+    ]
+  },
+  {
+    id: 'stock-requests',
+    label: 'Stock Requests',
+    items: [
+      { name: 'Request Stock', label: 'Request Stock', component: BranchRequestStock, icon: ClipboardList }
+    ]
+  }
+]
+
+const navigationGroups = [
+  {
+    id: 'employee-management',
+    label: 'Employee Management',
+    sections: employeeNavigationSections,
+    items: employeeNavigationSections.flatMap((section) => section.items)
+  },
+  {
+    id: 'payroll-finance',
+    label: 'Payroll & Finance',
+    sections: payrollNavigationSections,
+    items: payrollNavigationSections.flatMap((section) => section.items)
+  },
+   {
+    id: 'sales',
+    label: 'Sales',
+    sections: salesNavigationSections,
+    items: salesNavigationSections.flatMap((section) => section.items)
   },
   {
     id: 'expense',
@@ -90,14 +162,8 @@ const navigationGroups = [
   {
     id: 'inventory',
     label: 'Inventory',
-    items: [
-      { name: 'Branch Inventory', label: 'Branch Inventory', component: BranchInventory, icon: Package },
-      { name: 'Branch Sales Inventory', label: 'Branch Sales Inventory', component: BranchSalesInventory, icon: Package },
-      { name: 'Daily Inventory Log', label: 'Daily Inventory Log', component: BranchInventoryLog, icon: CalendarDays },
-      { name: 'Branch Stock Card', label: 'Branch Stock Card', component: BranchStockCard, icon: ClipboardList },
-      { name: 'Branch Stock Record', label: 'Branch Stock Record', component: BranchStockRecord, icon: ClipboardList },
-      { name: 'Request Stock', label: 'Request Stock', component: BranchRequestStock, icon: ClipboardList }
-    ]
+    sections: inventoryNavigationSections,
+    items: inventoryNavigationSections.flatMap((section) => section.items)
   }
 ]
 const overviewTab = {
@@ -168,6 +234,19 @@ export default function BranchAdminDashboard() {
     return () => window.clearInterval(timerId)
   }, [])
 
+  const renderNavigationItem = ({ name, label, icon: Icon }) => (
+    <button
+      key={name}
+      type="button"
+      className={`tafi-admin-nav-item${activeTab === name ? ' active' : ''}`}
+      aria-current={activeTab === name ? 'page' : undefined}
+      onClick={() => handleSelectTab(name)}
+    >
+      <Icon size={19} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  )
+
   if (!isSessionActive) return <Navigate to="/branch-admin-login" replace />
 
   return (
@@ -215,18 +294,14 @@ export default function BranchAdminDashboard() {
                     aria-label={group.label}
                     hidden={!isExpanded}
                   >
-                    {group.items.map(({ name, label, icon: Icon }) => (
-                      <button
-                        key={name}
-                        type="button"
-                        className={`tafi-admin-nav-item${activeTab === name ? ' active' : ''}`}
-                        aria-current={activeTab === name ? 'page' : undefined}
-                        onClick={() => handleSelectTab(name)}
-                      >
-                        <Icon size={19} aria-hidden="true" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
+                    {group.sections
+                      ? group.sections.map((section) => (
+                        <div className="tafi-admin-nav-subsection" key={section.id}>
+                          <span className="tafi-admin-nav-subsection-label">{section.label}</span>
+                          {section.items.map(renderNavigationItem)}
+                        </div>
+                      ))
+                      : group.items.map(renderNavigationItem)}
                   </div>
                 </div>
               )

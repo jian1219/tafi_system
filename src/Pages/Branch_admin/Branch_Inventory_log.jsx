@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ClipboardCheck } from 'lucide-react'
 import {
 	listBranchAdminInventoryDailyLog,
 	listBranchAdminInventoryMonthlyUsage,
@@ -229,6 +230,10 @@ export default function BranchInventoryLog({ branchName = 'Branch', branchAdmin 
 	const usageDate = inventoryItems[0]?.usage_date
 	const visibleLoadError = loadError
 		|| (!sessionToken ? 'Branch Admin session is unavailable. Please sign in again.' : '')
+	const updatedUsageCount = inventoryItems.filter(
+		(item) => Number(item.usage_quantity) > 0
+	).length
+	const usageCountValue = isLoading || visibleLoadError ? '—' : formatQuantity(updatedUsageCount)
 	const handleHistoryDateChange = (event) => {
 		setIsHistoryLoading(Boolean(event.target.value))
 		setHistoryError('')
@@ -244,6 +249,27 @@ export default function BranchInventoryLog({ branchName = 'Branch', branchAdmin 
 
 	return (
 		<section className="accountant-inventory-section">
+			<div
+				className="branch-inventory-log-summary"
+				role="group"
+				aria-label="Today's inventory usage summary"
+			>
+				<span className="branch-inventory-log-summary-icon" aria-hidden="true">
+					<ClipboardCheck size={22} />
+				</span>
+				<div className="branch-inventory-log-summary-copy">
+					<p>Items with saved usage</p>
+					<strong>{usageCountValue}</strong>
+					<span>
+						{isLoading
+							? 'Loading usage count…'
+							: visibleLoadError
+								? 'Usage count unavailable'
+								: 'Non-zero usage entries today'}
+					</span>
+				</div>
+			</div>
+
 			<div className="accountant-inventory-tabs" role="tablist" aria-label="Branch inventory log">
 				<button
 					type="button"

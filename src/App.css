@@ -1913,16 +1913,81 @@ button {
   gap: 20px;
 }
 
+.tafi-connect-workspace {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+}
+
+.tafi-connect-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid #dbe4ee;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.tafi-connect-section-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #475569;
+  background: transparent;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tafi-connect-section-tab:hover:not(.active) {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.tafi-connect-section-tab.active {
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 9%);
+}
+
+.tafi-connect-section-tab:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 22%);
+  outline-offset: 2px;
+}
+
+.tafi-connect-section-content {
+  min-width: 0;
+}
+
 .tafi-connect-discovery {
   display: grid;
-  gap: 20px;
+  gap: 18px;
 }
 
 .tafi-connect-discovery-header {
-  padding: 26px 30px;
-  border: 1px solid #dbeafe;
-  border-radius: 16px;
-  background: linear-gradient(125deg, #eff6ff 0%, #f8fafc 58%, #eef2ff 100%);
+  position: relative;
+  display: flex;
+  min-height: 166px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  overflow: hidden;
+  padding: 28px 32px;
+  border: 1px solid #1e40af;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #102a56 0%, #1d4ed8 66%, #4f46e5 100%);
+  box-shadow: 0 12px 28px rgb(30 64 175 / 16%);
 }
 
 .tafi-connect-discovery-eyebrow {
@@ -1930,24 +1995,42 @@ button {
   align-items: center;
   gap: 7px;
   margin: 0;
-  color: #1d4ed8;
+  color: #dbeafe;
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
+.tafi-connect-discovery-header-copy {
+  position: relative;
+  z-index: 1;
+}
+
 .tafi-connect-discovery-header h2 {
   margin: 8px 0 5px;
-  color: #0f172a;
-  font-size: 1.65rem;
+  color: #fff;
+  font-size: clamp(1.6rem, 3vw, 2rem);
   letter-spacing: -0.035em;
 }
 
 .tafi-connect-discovery-header > div > p:last-child {
   margin: 0;
-  color: #64748b;
+  color: #e0e7ff;
   font-size: 0.9rem;
+}
+
+.tafi-connect-discovery-header-mark {
+  display: grid;
+  width: 82px;
+  height: 82px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 24px;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  transform: rotate(-8deg);
 }
 
 .tafi-connect-discovery-grid {
@@ -1958,14 +2041,13 @@ button {
 
 .tafi-connect-discovery-card {
   display: grid;
-  min-height: 250px;
-  grid-template-rows: auto 1fr;
-  gap: 22px;
-  padding: 23px;
+  min-width: 0;
+  gap: 18px;
+  padding: 22px;
   border: 1px solid #e2e8f0;
-  border-radius: 15px;
+  border-radius: 16px;
   background: #fff;
-  box-shadow: 0 5px 16px rgb(15 23 42 / 4%);
+  box-shadow: 0 6px 20px rgb(15 23 42 / 5%);
 }
 
 .tafi-connect-discovery-card-heading {
@@ -2010,6 +2092,30 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.tafi-connect-discovery-board-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.tafi-connect-discovery-count {
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.tafi-connect-discovery-board-description {
+  margin: -9px 0 0;
+  color: #64748b;
+  font-size: 0.86rem;
 }
 
 .tafi-connect-discovery-add {
@@ -2078,99 +2184,89 @@ button {
   cursor: pointer;
 }
 
-.tafi-connect-discovery-empty {
-  display: grid;
-  min-height: 120px;
-  place-items: center;
-  padding: 20px;
+.tafi-connect-discovery-about-empty {
+  display: flex;
+  min-height: 112px;
+  align-items: center;
+  gap: 15px;
+  padding: 18px;
   border: 1px dashed #cbd5e1;
-  border-radius: 11px;
-  background: #f8fafc;
-  text-align: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f8fafc, #eff6ff);
 }
 
-.tafi-connect-discovery-empty p {
-  max-width: 260px;
-  margin: 0;
-  color: #64748b;
-  font-size: 0.84rem;
-  line-height: 1.5;
-}
-
-.tafi-connect-discovery-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid #e2e8f0;
-  border-radius: 11px;
-  background: #fff;
-}
-
-.tafi-connect-discovery-table {
-  width: 100%;
-  min-width: 850px;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.tafi-connect-discovery-table th,
-.tafi-connect-discovery-table td {
-  padding: 14px 16px;
-  border-bottom: 1px solid #e2e8f0;
-  color: #334155;
-  font-size: 0.84rem;
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-
-.tafi-connect-discovery-table th {
-  background: #f8fafc;
-  color: #475569;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
-}
-
-.tafi-connect-discovery-table th:first-child {
-  width: 130px;
-}
-
-.tafi-connect-discovery-table th:nth-child(2),
-.tafi-connect-discovery-table th:nth-child(3) {
-  width: 20%;
-}
-
-.tafi-connect-discovery-table th:nth-child(4) {
-  width: 32%;
-}
-
-.tafi-connect-discovery-table th:last-child {
-  width: 170px;
-}
-
-.tafi-connect-discovery-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.tafi-connect-discovery-table .tafi-connect-discovery-table-empty {
-  padding: 28px 16px;
-  color: #64748b;
-  text-align: center;
-}
-
-.tafi-connect-director-image {
+.tafi-connect-discovery-about-mark {
   display: grid;
   width: 48px;
   height: 48px;
+  flex: 0 0 auto;
   place-items: center;
-  overflow: hidden;
-  border-radius: 50%;
-  background: #f1f5f9;
-  color: #64748b;
+  border-radius: 14px;
+  background: #dbeafe;
+  color: #1d4ed8;
 }
 
-.tafi-connect-director-image img {
+.tafi-connect-discovery-about-empty p {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.92rem;
+  font-weight: 750;
+}
+
+.tafi-connect-discovery-about-empty > span:last-child {
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.tafi-connect-director-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.tafi-connect-director-card {
+  display: grid;
+  min-width: 0;
+  min-height: 190px;
+  grid-template-rows: auto 1fr auto;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 13px;
+  background: linear-gradient(160deg, #fff 0%, #fbfdff 100%);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.tafi-connect-director-card:hover {
+  transform: translateY(-2px);
+  border-color: #bfdbfe;
+  box-shadow: 0 10px 24px rgb(30 64 175 / 8%);
+}
+
+.tafi-connect-director-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.tafi-connect-director-monogram {
+  position: relative;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #ddd6fe;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #ede9fe, #dbeafe);
+  color: #5b21b6;
+  font-size: 0.86rem;
+  font-weight: 850;
+}
+
+.tafi-connect-director-photo {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2178,19 +2274,42 @@ button {
   object-fit: cover;
 }
 
-.tafi-connect-director-image-preview {
-  width: 82px;
-  height: 82px;
-  margin-top: 3px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  background: #f8fafc;
-  object-fit: cover;
+.tafi-connect-director-card-heading > div {
+  min-width: 0;
 }
 
-.tafi-connect-director-name {
-  color: #0f172a !important;
-  font-weight: 750;
+.tafi-connect-director-card-heading h4 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.tafi-connect-director-card-heading p {
+  margin: 4px 0 0;
+  color: #6d28d9;
+  font-size: 0.8rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tafi-connect-director-description {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.tafi-connect-director-empty {
+  grid-column: 1 / -1;
+  padding: 28px 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  text-align: center;
+  font-size: 0.86rem;
 }
 
 .tafi-connect-director-actions {
@@ -2779,7 +2898,19 @@ button {
 
 @media (max-width: 640px) {
   .tafi-connect-discovery-header {
+    min-height: 145px;
     padding: 21px;
+  }
+
+  .tafi-connect-discovery-header-mark {
+    width: 58px;
+    height: 58px;
+    border-radius: 18px;
+  }
+
+  .tafi-connect-discovery-header-mark svg {
+    width: 30px;
+    height: 30px;
   }
 
   .tafi-connect-discovery-grid {
@@ -2787,8 +2918,39 @@ button {
   }
 
   .tafi-connect-discovery-card {
-    min-height: 220px;
     padding: 18px;
+  }
+
+  .tafi-connect-discovery-section-toolbar,
+  .tafi-connect-discovery-board-actions {
+    align-items: flex-start;
+  }
+
+  .tafi-connect-discovery-section-toolbar {
+    flex-direction: column;
+  }
+
+  .tafi-connect-discovery-board-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .tafi-connect-discovery-about-empty {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .tafi-connect-discovery-about-empty p {
+    align-self: center;
+  }
+
+  .tafi-connect-discovery-about-empty > span:last-child {
+    flex-basis: 100%;
+    padding-left: 63px;
+  }
+
+  .tafi-connect-director-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .tafi-announcement-page-header {
@@ -5172,6 +5334,7 @@ fieldset.employee-emergency-contact-box {
 
 .branch-payroll-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: end;
   gap: 20px;
@@ -5187,16 +5350,32 @@ fieldset.employee-emergency-contact-box {
 
 .payroll-period-controls {
   display: flex;
+  flex: 1 1 660px;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: flex-end;
   gap: 12px;
 }
 
 .payroll-period-control {
   display: grid;
   gap: 6px;
-  min-width: 230px;
+  flex: 1 1 200px;
+  min-width: 0;
   color: #475569;
   font-size: 0.78rem;
   font-weight: 700;
+}
+
+.branch-payroll-xlsx-button {
+  width: 184px;
+  max-width: 100%;
+  min-height: 40px;
+  flex: 0 1 184px;
+  align-self: end;
+  padding: 8px 10px;
+  white-space: nowrap;
 }
 
 .payroll-period-control select,
@@ -7112,6 +7291,127 @@ fieldset.employee-emergency-contact-box {
   text-transform: uppercase;
 }
 
+.other-deduction-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.other-deduction-action-button {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.other-deduction-action-button.edit {
+  color: #1d4ed8;
+}
+
+.other-deduction-action-button.edit:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.other-deduction-action-button.delete {
+  color: #b91c1c;
+}
+
+.other-deduction-action-button.delete:hover {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.other-deduction-action-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.other-deduction-edit-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.other-deduction-edit-dialog {
+  width: min(760px, 100%);
+  max-height: min(90vh, 760px);
+  overflow-y: auto;
+  padding: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+.other-deduction-edit-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.other-deduction-edit-heading h4 {
+  margin: 0 0 5px;
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.other-deduction-edit-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.other-deduction-edit-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.other-deduction-edit-close:hover {
+  background: #f8fafc;
+}
+
+.other-deduction-edit-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.other-deduction-edit-actions button.cancel {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+.other-deduction-edit-actions button.cancel:hover {
+  background: #f8fafc;
+}
+
+.other-deduction-edit-actions button:disabled,
+.other-deduction-edit-close:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .other-deduction-table td:first-child strong,
 .other-deduction-table td:first-child span {
   display: block;
@@ -7752,7 +8052,17 @@ fieldset.employee-emergency-contact-box {
   }
 
   .payroll-period-controls {
+    flex: 0 1 auto;
     flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .payroll-period-control {
+    flex: 1 1 200px;
+  }
+
+  .branch-payroll-xlsx-button {
+    flex: 0 1 184px;
   }
 
   .payroll-summary-grid {
@@ -7776,6 +8086,18 @@ fieldset.employee-emergency-contact-box {
 
   .report-controls label {
     min-width: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .payroll-period-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .branch-payroll-xlsx-button {
+    width: 100%;
+    max-width: none;
   }
 }
 
@@ -9444,6 +9766,11 @@ fieldset.employee-emergency-contact-box {
   margin-bottom: 16px;
 }
 
+.tafi-stock-transform-filters {
+  grid-template-columns: minmax(220px, 280px) minmax(180px, 200px);
+  align-items: end;
+}
+
 .accountant-inventory-ref-form {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
@@ -9681,6 +10008,63 @@ fieldset.employee-emergency-contact-box {
 
 .tafi-stock-preparing-orders {
   margin-top: 20px;
+}
+
+.tafi-stock-hoitf-number-section {
+  margin: 18px 0 22px;
+  padding: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.tafi-stock-hoitf-number-section .accountant-inventory-list-heading {
+  margin-bottom: 12px;
+}
+
+.tafi-stock-hoitf-number-section .accountant-inventory-list-heading h3 {
+  margin: 0 0 4px;
+  color: #0f172a;
+  font-size: 0.98rem;
+}
+
+.tafi-stock-hoitf-number-section .accountant-inventory-list-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.tafi-stock-hoitf-number-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tafi-stock-hoitf-number-form label {
+  display: grid;
+  width: min(100%, 240px);
+  gap: 6px;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.tafi-stock-hoitf-number-form input {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #0f172a;
+  background: #fff;
+  font: inherit;
+}
+
+.tafi-stock-hoitf-number-form input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
 }
 
 .tafi-stock-preparing-orders > h3,
@@ -10095,6 +10479,23 @@ fieldset.employee-emergency-contact-box {
   gap: 8px;
 }
 
+.tafi-inventory-information-table th:last-child,
+.tafi-inventory-information-table td:last-child {
+  width: 140px;
+  white-space: nowrap;
+}
+
+.tafi-inventory-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.tafi-inventory-actions .tafi-inventory-icon-action {
+  flex: 0 0 34px;
+}
+
 .branch-ref-barcode-editor {
   display: flex;
   align-items: center;
@@ -10154,9 +10555,67 @@ fieldset.employee-emergency-contact-box {
   color: #b91c1c;
 }
 
+.tafi-inventory-icon-action {
+  width: 34px;
+  min-height: 34px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 8px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
+}
+
+.tafi-inventory-icon-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  box-shadow: 0 3px 8px rgb(29 78 216 / 25%);
+  color: #fff;
+}
+
+.tafi-inventory-icon-action.delete:hover:not(:disabled) {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  box-shadow: 0 3px 8px rgb(185 28 28 / 22%);
+  color: #fff;
+}
+
+.tafi-inventory-icon-action.is-restore {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.tafi-inventory-icon-action.is-restore:hover:not(:disabled) {
+  border-color: #15803d;
+  background: #15803d;
+  box-shadow: 0 3px 8px rgb(21 128 61 / 22%);
+  color: #fff;
+}
+
+.tafi-inventory-icon-action:focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 2px;
+}
+
 .accountant-inventory-action:disabled {
   cursor: wait;
   opacity: 0.6;
+}
+
+.tafi-branch-stock-quantity-input {
+  width: 120px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #0f172a;
+  background: #fff;
+  font: inherit;
 }
 
 .branch-inventory-log-usage-input {
@@ -10173,6 +10632,53 @@ fieldset.employee-emergency-contact-box {
 .branch-inventory-log-usage-input:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 1px;
+}
+
+.branch-inventory-log-summary {
+  display: flex;
+  width: min(100%, 340px);
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 16px 18px;
+  border: 1px solid #bfdbfe;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #eff6ff, #fff 80%);
+  box-shadow: 0 5px 16px rgb(30 64 175 / 7%);
+}
+
+.branch-inventory-log-summary-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.branch-inventory-log-summary-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.branch-inventory-log-summary-copy p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+
+.branch-inventory-log-summary-copy strong {
+  color: #0f172a;
+  font-size: 1.55rem;
+  line-height: 1.1;
+}
+
+.branch-inventory-log-summary-copy > span {
+  color: #64748b;
+  font-size: 0.75rem;
 }
 
 .branch-inventory-log-history {
@@ -12675,6 +13181,33 @@ fieldset.employee-emergency-contact-box {
 .tafi-admin-nav-group-items {
   gap: 5px;
   padding-left: 5px;
+}
+
+.tafi-admin-nav-subsection {
+  display: grid;
+  gap: 4px;
+  padding: 5px 0 7px 8px;
+}
+
+.tafi-admin-nav-subsection + .tafi-admin-nav-subsection {
+  margin-top: 3px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tafi-admin-nav-subsection-label {
+  padding: 2px 11px;
+  color: #91aaa2;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.tafi-admin-nav-subsection .tafi-admin-nav-item {
+  min-height: 41px;
+  padding: 9px 11px;
+  font-size: 0.83rem;
 }
 
 .tafi-admin-nav-item {
@@ -16167,6 +16700,11 @@ fieldset.employee-emergency-contact-box {
   background: #eff6ff;
 }
 
+.tafi-face-branch-selector {
+  width: min(100%, 360px);
+  min-width: 260px;
+}
+
 .branch-face-date span,
 .branch-face-field > span {
   color: #64748b;
@@ -16657,15 +17195,48 @@ fieldset.employee-emergency-contact-box {
   margin-bottom: 15px;
 }
 
+.branch-face-date select,
 .branch-face-field select {
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%;
-  min-height: 42px;
-  padding: 9px 11px;
+  min-height: 44px;
+  padding: 10px 36px 10px 12px;
   border: 1px solid #cbd5e1;
   border-radius: 9px;
   color: #1e293b;
-  background: #fff;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #64748b 50%),
+    linear-gradient(135deg, #64748b 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
   font: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.branch-face-date select:hover:not(:disabled),
+.branch-face-field select:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+.branch-face-date select:focus-visible,
+.branch-face-field select:focus-visible {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgb(15 118 110 / 16%);
+}
+
+.branch-face-date select:disabled,
+.branch-face-field select:disabled {
+  color: #64748b;
+  background-color: #f1f5f9;
+  cursor: not-allowed;
 }
 
 .branch-face-today-list,
@@ -17038,6 +17609,7 @@ fieldset.employee-emergency-contact-box {
   }
 
   .branch-face-date {
+    width: 100%;
     min-width: 0;
   }
 
