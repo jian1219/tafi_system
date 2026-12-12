@@ -1436,32 +1436,6 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 						<p>Scan the requested barcode items, enter prepared quantities, and confirm unit prices if needed.</p>
 					</div>
 				</div>
-				{!preparationId && (
-					<div className="tafi-stock-inventory-filters tafi-stock-transform-filters">
-						<label>
-							<span>Filter by branch</span>
-							<select
-								value={transformBranchFilter}
-								onChange={(event) => setTransformBranchFilter(event.target.value)}
-							>
-								<option value="" disabled>Select a branch</option>
-								{transformBranches.map((branch) => (
-									<option key={branch} value={branch}>{branch}</option>
-								))}
-							</select>
-						</label>
-						<label className="tafi-stock-request-month-filter">
-							<span>Filter by month</span>
-							<input
-								type="month"
-								value={transformSelectedMonth}
-								onChange={(event) => setTransformSelectedMonth(event.target.value)}
-							/>
-						</label>
-					</div>
-				)}
-				{errorMessage && <p className="accountant-inventory-error" role="alert">{errorMessage}</p>}
-				{notice && <p className="accountant-inventory-notice" role="status">{notice}</p>}
 				<section className="tafi-stock-hoitf-number-section">
 					<div className="accountant-inventory-list-heading">
 						<div>
@@ -1568,6 +1542,32 @@ export default function TafiRequestStockOrder({ sessionToken }) {
 						<p className="accountant-inventory-empty">No HOITF numbers have been assigned yet.</p>
 					)}
 				</section>
+				{!preparationId && (
+					<div className="tafi-stock-inventory-filters tafi-stock-transform-filters">
+						<label>
+							<span>Filter by branch</span>
+							<select
+								value={transformBranchFilter}
+								onChange={(event) => setTransformBranchFilter(event.target.value)}
+							>
+								<option value="" disabled>Select a branch</option>
+								{transformBranches.map((branch) => (
+									<option key={branch} value={branch}>{branch}</option>
+								))}
+							</select>
+						</label>
+						<label className="tafi-stock-request-month-filter">
+							<span>Filter by month</span>
+							<input
+								type="month"
+								value={transformSelectedMonth}
+								onChange={(event) => setTransformSelectedMonth(event.target.value)}
+							/>
+						</label>
+					</div>
+				)}
+				{errorMessage && <p className="accountant-inventory-error" role="alert">{errorMessage}</p>}
+				{notice && <p className="accountant-inventory-notice" role="status">{notice}</p>}
 
 				{!preparationId ? (
 					<>

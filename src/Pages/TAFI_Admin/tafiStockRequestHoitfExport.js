@@ -66,9 +66,9 @@ const restoreTemplateDrawing = async (
 	if (!hasDateField) {
 		throw new Error('The HOITF template is missing its date field.')
 	}
-	drawingXml = drawingXml.replace('<a:t>NO:</a:t>', () => {
+	drawingXml = drawingXml.replace(/<a:t>(NO\.:|NO:)<\/a:t>/, (match, label) => {
 		hasHoitfNumberField = true
-		return `<a:t>NO: ${escapeXmlText(hoitfNumber)}</a:t>`
+		return `<a:t>${label} ${escapeXmlText(hoitfNumber)}</a:t>`
 	})
 	if (!hasHoitfNumberField) {
 		throw new Error('The HOITF template is missing its HOITF No. field.')

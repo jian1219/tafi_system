@@ -23,39 +23,92 @@ import TafiOverviewAnalytics from '../TAFI_Admin/TAFI_Overview_Analytics'
 const AccountantSales = lazy(() => import('./Accountant_Sales'))
 
 const overviewNavigationItem = { id: 'overview', label: 'Overview', icon: LayoutDashboard }
+const inventoryNavigationSections = [
+	{
+		id: 'tafi-inventory',
+		label: 'TAFI Inventory',
+		items: [
+			{ id: 'inventory', label: 'Inventory Information', icon: Package },
+			{ id: 'barcode', label: 'TAFI Inventory', icon: Barcode }
+		]
+	},
+	{
+		id: 'branch-operations',
+		label: 'Branch Operations',
+		items: [
+			{ id: 'inventory-log', label: 'Branch Usage Log', icon: ClipboardList },
+			{ id: 'inventory-transform', label: 'Inventory Transfer Form Records', icon: ClipboardList }
+		]
+	},
+	{
+		id: 'stock-records',
+		label: 'Stock Records',
+		items: [
+			{ id: 'branch-stock-records', label: 'Branch Stock Records', icon: Package },
+			{ id: 'branch-stock-card', label: 'Branch Stock Card', icon: ClipboardList }
+		]
+	}
+]
 const inventoryNavigationGroup = {
 	id: 'inventory',
 	label: 'Inventory',
-	items: [
-		{ id: 'inventory', label: 'Inventory Information', icon: Package },
-		{ id: 'barcode', label: 'TAFI Inventory', icon: Barcode },
-		{ id: 'inventory-log', label: 'Branch Usage Log', icon: ClipboardList },
-		{ id: 'inventory-transform', label: 'Inventory Transfer Form Records', icon: ClipboardList },
-		{ id: 'branch-stock-records', label: 'Branch Stock Records', icon: Package },
-		{ id: 'branch-stock-card', label: 'Branch Stock Card', icon: ClipboardList }
-	]
+	sections: inventoryNavigationSections,
+	items: inventoryNavigationSections.flatMap((section) => section.items)
 }
+const salesNavigationSections = [
+	{
+		id: 'journals-deposits',
+		label: 'Journals & Deposits',
+		items: [
+			{ id: 'sales-crj', label: 'Cash Receipts Journal', icon: Receipt },
+			{ id: 'sales-deposit', label: 'Deposit', icon: Wallet }
+		]
+	},
+	{
+		id: 'sales-review',
+		label: 'Sales Review',
+		items: [
+			{ id: 'sales-transactions', label: 'Transactions', icon: ClipboardList },
+			{ id: 'sales-discounts', label: 'Discounts', icon: Receipt },
+			{ id: 'sales-summary', label: 'Summary', icon: ClipboardList }
+		]
+	}
+]
 const salesNavigationGroup = {
 	id: 'sales',
 	label: 'Sales',
-	items: [
-		{ id: 'sales-crj', label: 'Cash Receipts Journal', icon: Receipt },
-		{ id: 'sales-deposit', label: 'Deposit', icon: Wallet },
-		{ id: 'sales-transactions', label: 'Transactions', icon: ClipboardList },
-		{ id: 'sales-discounts', label: 'Discounts', icon: Receipt },
-		{ id: 'sales-summary', label: 'Summary', icon: ClipboardList }
-	]
+	sections: salesNavigationSections,
+	items: salesNavigationSections.flatMap((section) => section.items)
 }
+const expenseNavigationSections = [
+	{
+		id: 'cash-disbursements',
+		label: 'Cash Disbursements',
+		items: [
+			{ id: 'tafi-cdj', label: 'TAFI CDJ', icon: Receipt },
+			{ id: 'branch-cdj', label: 'Branch CDJ', icon: Receipt }
+		]
+	},
+	{
+		id: 'branch-reports',
+		label: 'Branch Reports & Payables',
+		items: [
+			{ id: 'refund-replacement', label: 'Branch Refund / Replacement Summary', icon: ClipboardList },
+			{ id: 'ap-subsidiary-ledger', label: 'AP Subsidiary Ledger', icon: Receipt }
+		]
+	}
+]
 const expenseNavigationGroup = {
 	id: 'expense',
-	label: 'Expense',
-	items: [
-		{ id: 'tafi-cdj', label: 'TAFI CDJ', icon: Receipt },
-		{ id: 'branch-cdj', label: 'Branch CDJ', icon: Receipt },
-		{ id: 'refund-replacement', label: 'Branch Refund / Replacement Summary', icon: ClipboardList },
-		{ id: 'ap-subsidiary-ledger', label: 'AP Subsidiary Ledger', icon: Receipt }
-	]
+	label: 'Accounting & Expenses',
+	sections: expenseNavigationSections,
+	items: expenseNavigationSections.flatMap((section) => section.items)
 }
+const navigationGroups = [
+	inventoryNavigationGroup,
+	salesNavigationGroup,
+	expenseNavigationGroup
+]
 const dashboardPages = [
 	overviewNavigationItem.id,
 	...inventoryNavigationGroup.items.map((item) => item.id),
@@ -75,31 +128,38 @@ export default function AccountantDashboard() {
 		'overview',
 		dashboardPages
 	)
-	const [isInventoryExpanded, setIsInventoryExpanded] = useState(() => (
-		inventoryNavigationGroup.items.some((item) => item.id === activePage)
-	))
-	const [isExpenseExpanded, setIsExpenseExpanded] = useState(() => (
-		expenseNavigationGroup.items.some((item) => item.id === activePage)
-	))
-	const [isSalesExpanded, setIsSalesExpanded] = useState(() => (
-		salesNavigationGroup.items.some((item) => item.id === activePage)
-	))
+	const [expandedGroups, setExpandedGroups] = useState(() => {
+		const activeGroup = navigationGroups.find((group) =>
+			group.items.some((item) => item.id === activePage)
+		)
+		return { [activeGroup?.id ?? inventoryNavigationGroup.id]: true }
+	})
 	const [selectedSalesBranchId, setSelectedSalesBranchId] = useState('')
 
 	const navigateToPage = (page) => {
 		setActivePage(page)
-		if (inventoryNavigationGroup.items.some((item) => item.id === page)) {
-			setIsInventoryExpanded(true)
-		}
-		if (expenseNavigationGroup.items.some((item) => item.id === page)) {
-			setIsExpenseExpanded(true)
-		}
-		if (salesNavigationGroup.items.some((item) => item.id === page)) {
-			setIsSalesExpanded(true)
+		const activeGroup = navigationGroups.find((group) =>
+			group.items.some((item) => item.id === page)
+		)
+		if (activeGroup) {
+			setExpandedGroups((current) => ({ ...current, [activeGroup.id]: true }))
 		}
 	}
 
 	if (!isSessionActive) return <Navigate to="/accountant-login" replace />
+
+	const renderNavigationItem = ({ id, label, icon: Icon }) => (
+		<button
+			key={id}
+			type="button"
+			className={`tafi-admin-nav-item${activePage === id ? ' active' : ''}`}
+			aria-current={activePage === id ? 'page' : undefined}
+			onClick={() => navigateToPage(id)}
+		>
+			<Icon size={19} aria-hidden="true" />
+			<span>{label}</span>
+		</button>
+	)
 
 	const handleSignOut = async (event) => {
 		event.preventDefault()
@@ -133,102 +193,42 @@ export default function AccountantDashboard() {
 						<LayoutDashboard size={19} aria-hidden="true" />
 						<span>{overviewNavigationItem.label}</span>
 					</button>
-					<div className="tafi-admin-nav-group">
-						<button
-							type="button"
-							className={`tafi-admin-nav-group-toggle${inventoryNavigationGroup.items.some((item) => item.id === activePage) ? ' has-active' : ''}`}
-							aria-expanded={isInventoryExpanded}
-							aria-controls="accountant-inventory-nav-items"
-							onClick={() => setIsInventoryExpanded((expanded) => !expanded)}
-						>
-							<span>{inventoryNavigationGroup.label}</span>
-							<ChevronDown size={16} aria-hidden="true" />
-						</button>
-						<div
-							className="tafi-admin-nav-group-items"
-							id="accountant-inventory-nav-items"
-							role="group"
-							aria-label={inventoryNavigationGroup.label}
-							hidden={!isInventoryExpanded}
-						>
-							{inventoryNavigationGroup.items.map(({ id, label, icon: Icon }) => (
+					{navigationGroups.map((group) => {
+						const isExpanded = Boolean(expandedGroups[group.id])
+						const containsActivePage = group.items.some((item) => item.id === activePage)
+						const groupItemsId = `accountant-${group.id}-nav-items`
+						return (
+							<div className="tafi-admin-nav-group" key={group.id}>
 								<button
-									key={id}
 									type="button"
-									className={`tafi-admin-nav-item${activePage === id ? ' active' : ''}`}
-									aria-current={activePage === id ? 'page' : undefined}
-									onClick={() => navigateToPage(id)}
+									className={`tafi-admin-nav-group-toggle${containsActivePage ? ' has-active' : ''}`}
+									aria-expanded={isExpanded}
+									aria-controls={groupItemsId}
+									onClick={() => setExpandedGroups((current) => ({
+										...current,
+										[group.id]: !current[group.id]
+									}))}
 								>
-									<Icon size={19} aria-hidden="true" />
-									<span>{label}</span>
+									<span>{group.label}</span>
+									<ChevronDown size={16} aria-hidden="true" />
 								</button>
-							))}
-						</div>
-					</div>
-					<div className="tafi-admin-nav-group">
-						<button
-							type="button"
-							className={`tafi-admin-nav-group-toggle${salesNavigationGroup.items.some((item) => item.id === activePage) ? ' has-active' : ''}`}
-							aria-expanded={isSalesExpanded}
-							aria-controls="accountant-sales-nav-items"
-							onClick={() => setIsSalesExpanded((expanded) => !expanded)}
-						>
-							<span>{salesNavigationGroup.label}</span>
-							<ChevronDown size={16} aria-hidden="true" />
-						</button>
-						<div
-							className="tafi-admin-nav-group-items"
-							id="accountant-sales-nav-items"
-							role="group"
-							aria-label={salesNavigationGroup.label}
-							hidden={!isSalesExpanded}
-						>
-							{salesNavigationGroup.items.map(({ id, label, icon: Icon }) => (
-								<button
-									key={id}
-									type="button"
-									className={`tafi-admin-nav-item${activePage === id ? ' active' : ''}`}
-									aria-current={activePage === id ? 'page' : undefined}
-									onClick={() => navigateToPage(id)}
+								<div
+									className="tafi-admin-nav-group-items"
+									id={groupItemsId}
+									role="group"
+									aria-label={group.label}
+									hidden={!isExpanded}
 								>
-									<Icon size={19} aria-hidden="true" />
-									<span>{label}</span>
-								</button>
-							))}
-						</div>
-					</div>
-					<div className="tafi-admin-nav-group">
-						<button
-							type="button"
-							className={`tafi-admin-nav-group-toggle${expenseNavigationGroup.items.some((item) => item.id === activePage) ? ' has-active' : ''}`}
-							aria-expanded={isExpenseExpanded}
-							aria-controls="accountant-expense-nav-items"
-							onClick={() => setIsExpenseExpanded((expanded) => !expanded)}
-						>
-							<span>{expenseNavigationGroup.label}</span>
-							<ChevronDown size={16} aria-hidden="true" />
-						</button>
-						<div
-							className="tafi-admin-nav-group-items"
-							id="accountant-expense-nav-items"
-							role="group"
-							aria-label={expenseNavigationGroup.label}
-							hidden={!isExpenseExpanded}
-						>
-							{expenseNavigationGroup.items.map(({ id, label, icon: Icon }) => (
-								<button
-									key={id}
-									type="button"
-									className={`tafi-admin-nav-item${activePage === id ? ' active' : ''}`}
-									aria-current={activePage === id ? 'page' : undefined}
-									onClick={() => navigateToPage(id)}
-								>
-									<Icon size={19} aria-hidden="true" />
-									<span>{label}</span>
-								</button>
-							))}
-						</div>
-					</div>
+									{group.sections.map((section) => (
+										<div className="tafi-admin-nav-subsection" key={section.id}>
+											<span className="tafi-admin-nav-subsection-label">{section.label}</span>
+											{section.items.map(renderNavigationItem)}
+										</div>
+									))}
+								</div>
+							</div>
+						)
+					})}
 				</nav>
 
 				<div className="tafi-admin-sidebar-footer">
