@@ -23,6 +23,7 @@ begin
   ) or not exists (
     select 1
     from information_schema.columns
+    
     where table_schema = 'public'
       and table_name = 'branch_stock_requests'
       and column_name = 'quantity_requested_base'
