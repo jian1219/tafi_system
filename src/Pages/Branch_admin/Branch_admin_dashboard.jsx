@@ -13,6 +13,7 @@ import {
   Package,
   PlusCircle,
   Receipt,
+  Upload,
   Users,
   Wallet
 } from 'lucide-react'
@@ -38,6 +39,7 @@ import BranchAdminExpenseCDJ from './Branch_admin_expense_CDJ'
 import BranchAdminRefundReplacement from './Branch_admin_refund_replacement'
 import BranchOverview from './Branch_Overview'
 import BranchCashReceiptsJournal from './Branch_cash_receipts_journal'
+import BranchCRJReceiptsUpload from './Branch_crj_receipts_upload'
 import BranchDeposit from './Branch_Deposit'
 import BranchTransactions from './Branch_transactions'
 import BranchAdminDiscounts from './Branch_admin_discounts'
@@ -91,6 +93,7 @@ const salesNavigationSections = [
     label: 'Sales Activity',
     items: [
       { name: 'Cash Receipts Journal', label: 'Cash Receipts Journal', component: BranchCashReceiptsJournal, icon: Receipt },
+      { name: 'CRJ Receipts Upload', label: 'CRJ Receipts Upload', component: BranchCRJReceiptsUpload, icon: Upload },
       { name: 'Deposit', label: 'Deposit', component: BranchDeposit, icon: Wallet },
       { name: 'Branch Transactions', label: 'Transactions', component: BranchTransactions, icon: ClipboardList }
     ]
