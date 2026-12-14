@@ -1,0 +1,42 @@
+-- TAFI SYSTEM - SUPABASE SCHEMA INSTALLATION INDEX
+-- This file is an index only; it performs no database changes.
+--
+-- In the NEW, EMPTY Supabase project, run each part below separately in the
+-- SQL Editor, in numeric order. Wait for success before running the next part.
+-- If one part fails, stop and resolve it before continuing.
+-- Do not run against the existing/live project; this is not a data export.
+-- No current business records, files, Auth users, secrets, or default admin
+-- credentials are included.
+--
+-- Apply every part, including final part 26/26, exactly once.
+-- tafi_system_full_schema_part_01.sql
+-- tafi_system_full_schema_part_02.sql
+-- tafi_system_full_schema_part_03.sql
+-- tafi_system_full_schema_part_04.sql
+-- tafi_system_full_schema_part_05.sql
+-- tafi_system_full_schema_part_06.sql
+-- tafi_system_full_schema_part_07.sql
+-- tafi_system_full_schema_part_08.sql
+-- tafi_system_full_schema_part_09.sql
+-- tafi_system_full_schema_part_10.sql
+-- tafi_system_full_schema_part_11.sql
+-- tafi_system_full_schema_part_12.sql
+-- tafi_system_full_schema_part_13.sql
+-- tafi_system_full_schema_part_14.sql
+-- tafi_system_full_schema_part_15.sql
+-- tafi_system_full_schema_part_16.sql
+-- tafi_system_full_schema_part_17.sql
+-- tafi_system_full_schema_part_18.sql
+-- tafi_system_full_schema_part_19.sql
+-- tafi_system_full_schema_part_20.sql
+-- tafi_system_full_schema_part_21.sql
+-- tafi_system_full_schema_part_22.sql
+-- tafi_system_full_schema_part_23.sql
+-- tafi_system_full_schema_part_24.sql
+-- tafi_system_full_schema_part_25.sql
+-- tafi_system_full_schema_part_26.sql
+--
+-- After installation, set the NEW project URL and publishable key in each app:
+--   Web:     VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY
+--   Flutter: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY in its .env file
+-- Never put a service-role key in a client app.

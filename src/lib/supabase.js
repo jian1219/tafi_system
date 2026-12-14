@@ -598,6 +598,20 @@ export async function listTafiAdminBranchDailyInventoryAccess(sessionToken) {
   }
 }
 
+export async function listTafiAdminEmployeeOperationsAccess(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_list_employee_operations_access', {
+      p_session_token: sessionToken
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load employee operations access.')
+    }
+  }
+}
+
 export async function setTafiAdminBranchDailyInventoryAccess(
   sessionToken,
   employeeAccountId,
@@ -614,6 +628,26 @@ export async function setTafiAdminBranchDailyInventoryAccess(
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to update employee daily inventory access.')
+    }
+  }
+}
+
+export async function setTafiAdminBranchCrjReceiptUploadAccess(
+  sessionToken,
+  employeeAccountId,
+  canUploadCrjReceipts
+) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_set_branch_crj_receipt_upload_access', {
+      p_session_token: sessionToken,
+      p_employee_account_id: employeeAccountId,
+      p_can_upload_crj_receipts: canUploadCrjReceipts
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update employee CRJ upload access.')
     }
   }
 }
@@ -5679,6 +5713,69 @@ export async function updateBranchDeposit(sessionToken, depositId, deposit) {
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to update the deposit.')
+    }
+  }
+}
+
+export async function uploadBranchCRJReceiptImage(sessionToken, receipt) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_upload_crj_receipt_image', {
+      p_session_token: sessionToken,
+      p_receipt_date: receipt.receiptDate,
+      p_file_name: receipt.fileName,
+      p_content_type: receipt.contentType,
+      p_file_base64: receipt.fileBase64
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to upload the CRJ receipt image.')
+    }
+  }
+}
+
+export async function listBranchCRJReceiptUploads(sessionToken) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    const receipts = []
+    const pageSize = 500
+    let offset = 0
+
+    while (true) {
+      const { data, error } = await supabaseClient.rpc('branch_admin_list_crj_receipt_uploads', {
+        p_session_token: sessionToken,
+        p_offset: offset,
+        p_limit: pageSize
+      })
+      if (error) return { data: null, error }
+
+      const page = data ?? []
+      receipts.push(...page)
+      if (page.length < pageSize) break
+      offset += pageSize
+    }
+
+    return { data: receipts, error: null }
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load CRJ receipt images.')
+    }
+  }
+}
+
+export async function getBranchCRJReceiptImage(sessionToken, receiptId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('branch_admin_get_crj_receipt_image', {
+      p_session_token: sessionToken,
+      p_receipt_id: receiptId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to load the CRJ receipt image.')
     }
   }
 }

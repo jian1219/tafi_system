@@ -1,5 +1,7 @@
 begin;
 
+-- Run after tafi_admin_management.sql, employee_app_authentication.sql,
+-- and employee_app_data_access.sql.
 do $$
 begin
   if to_regclass('public.tafi_admin_session') is null then

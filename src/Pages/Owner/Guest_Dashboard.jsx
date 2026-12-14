@@ -76,6 +76,11 @@ export default function GuestDashboard() {
 	})
 	const [signOutError, setSignOutError] = useState('')
 	const [isSigningOut, setIsSigningOut] = useState(false)
+	const [todayLabel] = useState(() => new Date().toLocaleDateString(undefined, {
+		weekday: 'long',
+		month: 'long',
+		day: 'numeric'
+	}))
 
 	if (!isSessionActive) return <Navigate to="/guest-login" replace />
 
@@ -102,6 +107,10 @@ export default function GuestDashboard() {
 		}
 		navigate('/')
 	}
+
+	const activeGroupLabel = navigationGroups.find((group) =>
+		group.items.some((item) => item.id === activePage)
+	)?.label ?? 'Dashboard'
 
 	return (
 		<div className="tafi-admin-layout guest-dashboard">
@@ -170,7 +179,12 @@ export default function GuestDashboard() {
 				</nav>
 
 				<div className="tafi-admin-sidebar-footer">
-					<span>{guest.guest_name}</span>
+					<div className="guest-sidebar-user">
+						<span className="guest-sidebar-avatar" aria-hidden="true">
+							{(guest.guest_name || 'O').trim().charAt(0).toUpperCase()}
+						</span>
+						<span className="guest-sidebar-user-name">{guest.guest_name}</span>
+					</div>
 					<a
 						href="/"
 						className="tafi-admin-signout"
@@ -185,14 +199,24 @@ export default function GuestDashboard() {
 			</aside>
 
 			<main className="tafi-admin-main">
-				<header className="tafi-admin-page-header">
-					<div>
-						<p className="eyebrow">Owner workspace</p>
+				<header className="tafi-admin-page-header guest-page-header">
+					<div className="guest-page-title">
+						<p className="eyebrow">
+							<span>Owner workspace</span>
+							<span className="guest-page-crumb-separator" aria-hidden="true">/</span>
+							<span>{activeGroupLabel}</span>
+						</p>
 						<h1>{navigationItems.find((item) => item.id === activePage)?.label}</h1>
 					</div>
-					<div className="tafi-admin-account">
-						<ShieldCheck size={18} aria-hidden="true" />
-						<span>{guest.guest_email}</span>
+					<div className="guest-page-meta">
+						<span className="guest-page-date">
+							<CalendarDays size={16} aria-hidden="true" />
+							{todayLabel}
+						</span>
+						<div className="tafi-admin-account">
+							<ShieldCheck size={18} aria-hidden="true" />
+							<span>{guest.guest_email}</span>
+						</div>
 					</div>
 				</header>
 

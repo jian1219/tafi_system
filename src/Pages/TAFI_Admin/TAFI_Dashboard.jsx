@@ -31,7 +31,7 @@ const TafiAPSubsidiaryLedger = lazy(() => import('./TAFI_AP_Subsidiary_Ledger'))
 const TafiSales = lazy(() => import('./TAFI_Sales'))
 const TafiConnectEmployeeAccount = lazy(() => import('./TAFI_Connect_Employee_Account'))
 const TafiConnect = lazy(() => import('./TAFI_Connect'))
-const TafiBranchInventoryChecking = lazy(() => import('./TAFI_Branch_Inventory_Checking'))
+const TafiOperations = lazy(() => import('./TAFI_Operations'))
 const TafiPayslip = lazy(() => import('./TAFI_Payslip'))
 const TafiAutomaticFacialAttendance = lazy(() => import('./TAFI_Automatic_Facial_Attendance'))
 import logoImage from '../../images/Tafi logo transparent.png'
@@ -41,6 +41,7 @@ const legacyTafiConnectPageIds = ['connect-discovery', 'announcements', 'connect
 function getInitialDashboardPage() {
 	try {
 		const savedPage = window.sessionStorage.getItem('tafi-admin-dashboard-page')
+		if (savedPage === 'branch-inventory-checking') return 'operations'
 		return legacyTafiConnectPageIds.includes(savedPage) ? 'tafi-connect' : 'overview'
 	} catch (error) {
 		console.error('Unable to read the saved TAFI Admin dashboard page.', error)
@@ -166,7 +167,7 @@ const navigationGroups = [
 		label: 'TAFI Connect tools',
 		items: [
 			{ id: 'employee-accounts', label: 'Employee Account', icon: Users },
-			{ id: 'branch-inventory-checking', label: 'Branch Inventory Checking', icon: Package }
+			{ id: 'operations', label: 'Operations', icon: Package }
 		]
 	}
 ]
@@ -420,10 +421,10 @@ export default function TafiDashboard() {
 									<TafiConnectEmployeeAccount sessionToken={tafiAdmin.session_token} />
 								</Suspense>
 							)
-						: activePage === 'branch-inventory-checking'
+						: activePage === 'operations'
 							? (
-								<Suspense fallback={<p className="other-deduction-message" role="status">Loading Branch Inventory Checking…</p>}>
-									<TafiBranchInventoryChecking sessionToken={tafiAdmin.session_token} />
+								<Suspense fallback={<p className="other-deduction-message" role="status">Loading Operations…</p>}>
+									<TafiOperations sessionToken={tafiAdmin.session_token} />
 								</Suspense>
 							)
 						: activePage === 'attendance'

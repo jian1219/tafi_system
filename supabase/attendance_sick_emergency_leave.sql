@@ -26,10 +26,6 @@ do $$
 declare
   v_function regprocedure;
   v_definition text;
-  v_old_statuses constant text :=
-    '''birthday_leave'', ''vl_with_pay'', ''vl_without_pay'', ''day_off''';
-  v_new_statuses constant text :=
-    '''birthday_leave'', ''sick_leave'', ''emergency_leave'', ''vl_with_pay'', ''vl_without_pay'', ''day_off''';
 begin
   foreach v_function in array array[
     'public.branch_admin_save_attendance(uuid,date,jsonb)'::regprocedure,
@@ -37,10 +33,18 @@ begin
   ]
   loop
     v_definition := pg_get_functiondef(v_function);
-    if position(v_old_statuses in v_definition) > 0 then
-      execute replace(v_definition, v_old_statuses, v_new_statuses);
-    elsif position(v_new_statuses in v_definition) = 0 then
-      raise exception 'Attendance validation is not in the expected format for %', v_function;
+    if position('sick_leave' in v_definition) = 0
+      or position('emergency_leave' in v_definition) = 0 then
+      v_definition := regexp_replace(
+        v_definition,
+        '''birthday_leave''[[:space:]]*,[[:space:]]*''vl_with_pay''',
+        '''birthday_leave'', ''sick_leave'', ''emergency_leave'', ''vl_with_pay'''
+      );
+      if position('sick_leave' in v_definition) = 0
+        or position('emergency_leave' in v_definition) = 0 then
+        raise exception 'Could not add Sick Leave and Emergency Leave attendance statuses to %', v_function;
+      end if;
+      execute v_definition;
     end if;
   end loop;
 end;

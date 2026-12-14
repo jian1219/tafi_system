@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import {
-  listTafiAdminBranchDailyInventoryAccess,
-  setTafiAdminBranchDailyInventoryAccess
+  listTafiAdminEmployeeOperationsAccess,
+  setTafiAdminBranchDailyInventoryAccess,
+  setTafiAdminBranchCrjReceiptUploadAccess
 } from '../../lib/supabase'
 
 const getErrorMessage = (error) => error?.message || 'An unexpected error occurred.'
@@ -30,7 +31,7 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
       }
 
       try {
-        const { data, error } = await listTafiAdminBranchDailyInventoryAccess(sessionToken)
+        const { data, error } = await listTafiAdminEmployeeOperationsAccess(sessionToken)
         if (error) throw error
         if (!Array.isArray(data)) {
           throw new Error('The employee access list returned invalid data.')
@@ -68,17 +69,18 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
     return matchesBranch && matchesSearch
   })
 
-  const handleAccessChange = async (employee, nextValue) => {
+  const handleAccessChange = async (employee, accessType, nextValue) => {
     if (!sessionToken || updatingAccountId) return
 
     setUpdatingAccountId(employee.employee_account_id)
     setActionError('')
     setMessage('')
     try {
-      const { data, error } = await setTafiAdminBranchDailyInventoryAccess(
-        sessionToken,
-        employee.employee_account_id,
-        nextValue
+      const updateAccess = accessType === 'inventory'
+        ? setTafiAdminBranchDailyInventoryAccess
+        : setTafiAdminBranchCrjReceiptUploadAccess
+      const { data, error } = await updateAccess(
+        sessionToken, employee.employee_account_id, nextValue
       )
       if (error) throw error
       if (data !== nextValue) {
@@ -87,11 +89,18 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
 
       setEmployees((currentEmployees) => currentEmployees.map((currentEmployee) => (
         currentEmployee.employee_account_id === employee.employee_account_id
-          ? { ...currentEmployee, can_use_daily_inventory_log: nextValue }
+          ? {
+              ...currentEmployee,
+              [accessType === 'inventory'
+                ? 'can_use_daily_inventory_log'
+                : 'can_upload_crj_receipts']: nextValue
+            }
           : currentEmployee
       )))
       setMessage(
-        `${employee.employee_name} ${nextValue ? 'can now' : 'can no longer'} use the Branch Daily Inventory Log.`
+        `${employee.employee_name} ${nextValue ? 'can now' : 'can no longer'} use ${
+          accessType === 'inventory' ? 'Inventory Checking' : 'Upload CRJ'
+        }.`
       )
     } catch (error) {
       setActionError(getErrorMessage(error))
@@ -101,14 +110,14 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
   }
 
   return (
-    <section className="employee-info-shell" aria-labelledby="branch-inventory-access-title">
+    <section className="employee-info-shell" aria-labelledby="operations-access-title">
       <header className="employee-info-header">
         <div>
           <p className="employee-info-eyebrow">TAFI Connect</p>
-          <h3 id="branch-inventory-access-title">Branch Daily Inventory Log Access</h3>
+          <h3 id="operations-access-title">Operations Access</h3>
           <p className="employee-info-description">
-            Choose which active, employee-linked accounts may record daily inventory usage for their own branch.
-            Access is checked by Supabase for every inventory request.
+            Choose which active employee accounts may use Inventory Checking and upload CRJ receipts.
+            Access is checked by Supabase for every operation.
           </p>
         </div>
       </header>
@@ -135,7 +144,7 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
               <Search size={17} aria-hidden="true" />
               <input
                 type="search"
-                aria-label="Search employee inventory access"
+                aria-label="Search employee operations access"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder="Search employee, ID, email, or branch"
@@ -144,7 +153,7 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
             <label className="tafi-connect-account-branch-filter">
               <span>Branch</span>
               <select
-                aria-label="Filter inventory access by branch"
+                aria-label="Filter operations access by branch"
                 value={selectedBranch}
                 onChange={(event) => setSelectedBranch(event.target.value)}
               >
@@ -165,12 +174,12 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
                   <th scope="col">Account email</th>
                   <th scope="col">Branch</th>
                   <th scope="col">Employment status</th>
-                  <th scope="col">Daily log access</th>
+                  <th scope="col">Inventory Checking</th>
+                  <th scope="col">Upload CRJ</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredEmployees.map((employee) => {
-                  const hasAccess = employee.can_use_daily_inventory_log
                   const isInactive = employee.employment_status !== 'active'
                   return (
                     <tr key={employee.employee_account_id}>
@@ -183,15 +192,34 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
                         <label>
                           <input
                             type="checkbox"
-                            checked={hasAccess}
-                            aria-label={`${hasAccess ? 'Revoke' : 'Grant'} Branch Daily Inventory Log access for ${employee.employee_name}`}
+                            checked={employee.can_use_daily_inventory_log}
+                            aria-label={`${employee.can_use_daily_inventory_log ? 'Revoke' : 'Grant'} Inventory Checking access for ${employee.employee_name}`}
                             disabled={
                               Boolean(updatingAccountId)
-                              || (isInactive && !hasAccess)
+                              || (isInactive && !employee.can_use_daily_inventory_log)
                             }
-                            onChange={(event) => handleAccessChange(employee, event.target.checked)}
+                            onChange={(event) => handleAccessChange(
+                              employee, 'inventory', event.target.checked
+                            )}
                           />
-                          <span>{hasAccess ? 'Allowed' : 'Not allowed'}</span>
+                          <span>{employee.can_use_daily_inventory_log ? 'Allowed' : 'Not allowed'}</span>
+                        </label>
+                      </td>
+                      <td>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={employee.can_upload_crj_receipts}
+                            aria-label={`${employee.can_upload_crj_receipts ? 'Revoke' : 'Grant'} Upload CRJ access for ${employee.employee_name}`}
+                            disabled={
+                              Boolean(updatingAccountId)
+                              || (isInactive && !employee.can_upload_crj_receipts)
+                            }
+                            onChange={(event) => handleAccessChange(
+                              employee, 'crj', event.target.checked
+                            )}
+                          />
+                          <span>{employee.can_upload_crj_receipts ? 'Allowed' : 'Not allowed'}</span>
                         </label>
                       </td>
                     </tr>
@@ -199,9 +227,9 @@ export default function TafiBranchInventoryChecking({ sessionToken }) {
                 })}
                 {filteredEmployees.length === 0 && (
                   <tr>
-                    <td className="employee-empty-state" colSpan="6">
+                    <td className="employee-empty-state" colSpan="7">
                       {employees.length === 0
-                        ? 'No employee-linked accounts are available for branch inventory access.'
+                        ? 'No employee-linked accounts are available for Operations access.'
                         : 'No employee accounts match your search or branch selection.'}
                     </td>
                   </tr>
