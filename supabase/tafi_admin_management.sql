@@ -971,6 +971,96 @@ begin
 end;
 $$;
 
+create or replace function public.tafi_admin_update_cash_advance_loan_amount(
+  p_session_token uuid,
+  p_branch_id uuid,
+  p_advance_id uuid,
+  p_advance_amount numeric
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_total_paid numeric;
+begin
+  if not exists (
+    select 1 from public.tafi_admin_session as admin_session
+    where admin_session.session_token = p_session_token
+      and admin_session.expires_at > now()
+  ) then
+    raise exception 'Invalid or expired TAFI Admin session' using errcode = '28000';
+  end if;
+  if p_branch_id is null or not exists (
+    select 1 from public.branch where id = p_branch_id
+  ) then
+    raise exception 'Selected branch was not found';
+  end if;
+  if p_advance_amount is null or p_advance_amount <= 0
+    or p_advance_amount > 9999999999.99
+    or p_advance_amount <> round(p_advance_amount, 2) then
+    raise exception 'Cash advance amount must be greater than zero and have no more than two decimal places.';
+  end if;
+
+  perform 1
+  from public.branch_employee_cash_advance_loan as loan
+  where loan.id = p_advance_id
+    and loan.branch_id = p_branch_id
+  for update;
+  if not found then
+    raise exception 'Cash advance was not found in this branch';
+  end if;
+
+  select coalesce(sum(payment.amount), 0)
+  into v_total_paid
+  from public.branch_employee_cash_advance_payment as payment
+  where payment.advance_id = p_advance_id
+    and payment.branch_id = p_branch_id;
+  if p_advance_amount < v_total_paid then
+    raise exception 'Cash advance amount cannot be less than the repayments already entered.';
+  end if;
+
+  update public.branch_employee_cash_advance_loan as loan
+  set advance_amount = p_advance_amount
+  where loan.id = p_advance_id
+    and loan.branch_id = p_branch_id;
+end;
+$$;
+
+create or replace function public.tafi_admin_delete_cash_advance_loan(
+  p_session_token uuid,
+  p_branch_id uuid,
+  p_advance_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1 from public.tafi_admin_session as admin_session
+    where admin_session.session_token = p_session_token
+      and admin_session.expires_at > now()
+  ) then
+    raise exception 'Invalid or expired TAFI Admin session' using errcode = '28000';
+  end if;
+  if p_branch_id is null or not exists (
+    select 1 from public.branch where id = p_branch_id
+  ) then
+    raise exception 'Selected branch was not found';
+  end if;
+
+  delete from public.branch_employee_cash_advance_loan as loan
+  where loan.id = p_advance_id
+    and loan.branch_id = p_branch_id;
+  if not found then
+    raise exception 'Cash advance was not found in this branch';
+  end if;
+end;
+$$;
+
 drop function if exists public.tafi_admin_list_attendance(uuid, uuid, date, date);
 
 create or replace function public.tafi_admin_list_attendance(
@@ -1435,7 +1525,9 @@ begin
 end;
 $$;
 
-create or replace function public.tafi_admin_list_employee_leave_requests(
+drop function if exists public.tafi_admin_list_employee_leave_requests(uuid, uuid);
+
+create function public.tafi_admin_list_employee_leave_requests(
   p_session_token uuid,
   p_branch_id uuid
 )
@@ -2364,6 +2456,8 @@ revoke all on function public.tafi_admin_create_cash_advance_loan(uuid, uuid, te
 revoke all on function public.tafi_admin_list_cash_advance_loans(uuid, uuid, integer, integer) from public;
 revoke all on function public.tafi_admin_list_cash_advance_payments(uuid, uuid, date, date, integer, integer) from public;
 revoke all on function public.tafi_admin_save_cash_advance_weekly_deductions(uuid, uuid, uuid, jsonb) from public;
+revoke all on function public.tafi_admin_update_cash_advance_loan_amount(uuid, uuid, uuid, numeric) from public;
+revoke all on function public.tafi_admin_delete_cash_advance_loan(uuid, uuid, uuid) from public;
 revoke all on function public.tafi_admin_list_attendance(uuid, uuid, date, date) from public;
 revoke all on function public.tafi_admin_list_attendance_submission_history(uuid, integer, integer) from public;
 revoke all on function public.tafi_admin_list_employee_leave_credits(uuid, uuid) from public;
@@ -2383,7 +2477,13 @@ revoke all on function public.tafi_admin_update_employee_leave_request_status(uu
 revoke all on function public.tafi_admin_save_attendance(uuid, uuid, date, jsonb) from public;
 revoke all on function public.tafi_admin_logout(uuid) from public;
 drop function if exists public.branch_admin_update_employee_daily_rate(uuid, text, numeric);
-revoke all on function public.branch_admin_update_employee_profile(uuid, text, text, text, date, date, date, date, text, text, text, text, text) from public, anon, authenticated;
+do $$
+begin
+  if to_regprocedure('public.branch_admin_update_employee_profile(uuid, text, text, text, date, date, date, date, text, text, text, text, text)') is not null then
+    execute 'revoke all on function public.branch_admin_update_employee_profile(uuid, text, text, text, date, date, date, date, text, text, text, text, text) from public, anon, authenticated';
+  end if;
+end;
+$$;
 grant execute on function public.tafi_admin_list_branches(uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_save_employee_photo(uuid, uuid, text, text) to anon, authenticated;
 grant execute on function public.tafi_admin_get_employee_photo(uuid, uuid) to anon, authenticated;
@@ -2397,6 +2497,8 @@ grant execute on function public.tafi_admin_create_cash_advance_loan(uuid, uuid,
 grant execute on function public.tafi_admin_list_cash_advance_loans(uuid, uuid, integer, integer) to anon, authenticated;
 grant execute on function public.tafi_admin_list_cash_advance_payments(uuid, uuid, date, date, integer, integer) to anon, authenticated;
 grant execute on function public.tafi_admin_save_cash_advance_weekly_deductions(uuid, uuid, uuid, jsonb) to anon, authenticated;
+grant execute on function public.tafi_admin_update_cash_advance_loan_amount(uuid, uuid, uuid, numeric) to anon, authenticated;
+grant execute on function public.tafi_admin_delete_cash_advance_loan(uuid, uuid, uuid) to anon, authenticated;
 grant execute on function public.tafi_admin_list_attendance(uuid, uuid, date, date) to anon, authenticated;
 grant execute on function public.tafi_admin_list_attendance_submission_history(uuid, integer, integer) to anon, authenticated;
 grant execute on function public.tafi_admin_list_employee_leave_credits(uuid, uuid) to anon, authenticated;

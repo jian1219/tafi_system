@@ -63,6 +63,12 @@ Run `supabase/guest_cash_advance.sql` after
 balances and weekly repayments by branch and month from the Guest Dashboard.
 This view is read-only.
 
+## TAFI Admin cash advance edits
+
+Run the updated `supabase/tafi_admin_management.sql` in the Supabase SQL Editor
+to enable editing cash advance amounts and deleting advances from TAFI Admin.
+Deleting an advance also removes its associated weekly repayment entries.
+
 ## Guest branch payroll
 
 Run `supabase/guest_payroll.sql` after

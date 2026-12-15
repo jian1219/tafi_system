@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Building2, Calculator, Crown, LogOut, Plus, ShieldCheck, UserRound, Users } from 'lucide-react'
+import { Building2, Calculator, Crown, Download, LogOut, Plus, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { createAccountant, createBranchWithAdmin, createGuestAccount, createSuperAdminStandaloneEmployeeAccount, createTafiAdmin, listAccountants, listGuestAccounts, listSuperAdminBranches, listSuperAdminEmployeeStaff, listSuperAdminStandaloneEmployeeAccounts, listTafiAdmins, saveSuperAdminEmployeeAccount, saveSuperAdminStandaloneEmployeeAccount } from '../../lib/supabase'
 import useSessionStorageState from '../../lib/useSessionStorageState'
 import logoImage from '../../images/Tafi logo transparent.png'
+import DownloadData from './Download_date'
 
 const managementSections = [
 	{
@@ -40,6 +41,13 @@ const managementSections = [
 		description: 'Create and review Guest account records. Guest sign-in is not enabled.',
 		countLabel: 'accounts',
 		icon: UserRound
+	},
+	{
+		id: 'download-data',
+		label: 'Download data',
+		description: 'Export employee information and monthly payroll, finance, sales, expense, and inventory data.',
+		countLabel: 'Excel workbook',
+		icon: Download
 	}
 ]
 
@@ -448,7 +456,8 @@ export default function SuperAdminDashboard() {
 		accountants: accountants.length,
 		'tafi-admins': tafiAdmins.length,
 		'employee-staff': employeeStaff.length + standaloneEmployeeAccounts.length,
-		'guest-accounts': guestAccounts.length
+		'guest-accounts': guestAccounts.length,
+		'download-data': null
 	}
 
 	return (
@@ -523,9 +532,11 @@ export default function SuperAdminDashboard() {
 								{managementSections.map((section) => {
 									const Icon = section.icon
 									const count = sectionCounts[section.id]
-									const countLabel = section.id === 'branch-admins'
+									const countText = count === null
+										? section.countLabel
+										: section.id === 'branch-admins'
 										? count === 1 ? 'branch' : section.countLabel
-										: count === 1 ? 'account' : section.countLabel
+										: `${count} ${count === 1 ? 'account' : section.countLabel}`
 									return (
 										<button
 											key={section.id}
@@ -539,7 +550,9 @@ export default function SuperAdminDashboard() {
 											</span>
 											<span className="super-admin-section-nav-copy">
 												<strong>{section.label}</strong>
-												<small>{count} {countLabel}</small>
+												<small>{section.id === 'branch-admins' && count !== null
+													? `${count} ${count === 1 ? 'branch' : section.countLabel}`
+													: countText}</small>
 											</span>
 										</button>
 									)
@@ -549,7 +562,7 @@ export default function SuperAdminDashboard() {
 
 						<section className="super-admin-workspace-content" aria-labelledby="super-admin-section-title">
 							<header className="super-admin-workspace-heading">
-								<p className="eyebrow">Account management</p>
+								<p className="eyebrow">{activeSection === 'download-data' ? 'Data export' : 'Account management'}</p>
 								<h2 id="super-admin-section-title">{activeManagementSection.label}</h2>
 								<p>{activeManagementSection.description}</p>
 							</header>
@@ -1084,6 +1097,13 @@ export default function SuperAdminDashboard() {
 										)}
 									</section>
 									</>
+								)}
+
+								{activeSection === 'download-data' && (
+									<DownloadData
+										superAdminEmail={superAdminEmail}
+										superAdminPassword={superAdminPassword}
+									/>
 								)}
 							</div>
 						</section>

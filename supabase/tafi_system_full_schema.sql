@@ -8,7 +8,7 @@
 -- No current business records, files, Auth users, secrets, or default admin
 -- credentials are included.
 --
--- Apply every part, including final part 26/26, exactly once.
+-- Apply every part, including final part 27/27, exactly once.
 -- tafi_system_full_schema_part_01.sql
 -- tafi_system_full_schema_part_02.sql
 -- tafi_system_full_schema_part_03.sql
@@ -35,6 +35,7 @@
 -- tafi_system_full_schema_part_24.sql
 -- tafi_system_full_schema_part_25.sql
 -- tafi_system_full_schema_part_26.sql
+-- tafi_system_full_schema_part_27.sql
 --
 -- After installation, set the NEW project URL and publishable key in each app:
 --   Web:     VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY

@@ -631,6 +631,35 @@ button {
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.035);
 }
 
+.super-admin-download-panel {
+  grid-column: 1 / -1;
+}
+
+.super-admin-export-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.super-admin-export-summary span {
+  padding: 6px 9px;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.super-admin-export-current-note {
+  align-self: center;
+  margin: 0;
+  color: #64748b;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
 @media (max-width: 560px) {
   .super-admin-workspace .super-admin-section-nav {
     grid-template-columns: 1fr;
@@ -6862,6 +6891,15 @@ fieldset.employee-emergency-contact-box {
 
 .cash-advance-amount-icon:hover:not(:disabled) {
   background: #eff6ff;
+}
+
+.cash-advance-delete-button {
+  margin-left: 6px;
+  color: #b91c1c;
+}
+
+.cash-advance-delete-button:hover:not(:disabled) {
+  background: #fef2f2;
 }
 
 .cash-advance-amount-icon:disabled {

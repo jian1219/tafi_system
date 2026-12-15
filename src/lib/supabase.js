@@ -3328,6 +3328,23 @@ export async function createGuestAccount({
   }
 }
 
+export async function getSuperAdminExportData(email, password, moduleName, monthStart = null) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('super_admin_export_data', {
+      p_super_admin_email: email.trim(),
+      p_super_admin_password: password,
+      p_module: moduleName,
+      p_month_start: monthStart
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to export Super Admin data.')
+    }
+  }
+}
+
 export async function verifyAccountantCredentials(email, password) {
   try {
     const supabaseClient = await getSupabaseClient()
@@ -5969,6 +5986,39 @@ export async function createTafiAdminCashAdvanceLoan(sessionToken, branchId, cas
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Unable to save the cash advance.')
+    }
+  }
+}
+
+export async function updateTafiAdminCashAdvanceLoanAmount(sessionToken, branchId, advanceId, advanceAmount) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_update_cash_advance_loan_amount', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_advance_id: advanceId,
+      p_advance_amount: advanceAmount
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to update the cash advance amount.')
+    }
+  }
+}
+
+export async function deleteTafiAdminCashAdvanceLoan(sessionToken, branchId, advanceId) {
+  try {
+    const supabaseClient = await getSupabaseClient()
+    return await supabaseClient.rpc('tafi_admin_delete_cash_advance_loan', {
+      p_session_token: sessionToken,
+      p_branch_id: branchId,
+      p_advance_id: advanceId
+    })
+  } catch (error) {
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Unable to delete the cash advance.')
     }
   }
 }
